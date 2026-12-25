@@ -1,0 +1,28 @@
+{
+  "name": "sensei",
+  "version": "0.1.0",
+  "description": "SENSEI - Shushi, a 3D desktop companion",
+  "main": "./out/main/index.js",
+  "license": "MIT",
+  "author": "Nikhil Kumar",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.7.0",
+    "three": "^0.188.0"
+  }
+}

@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest'
+import { createPet, release, step, type Area, type Pet } from '../src/shared/pet'
+
+const area: Area = { minX: 0, maxX: 1000, floorY: 600 }
+const run = (p: Pet, seconds: number, rand = () => 0.5) => {
+  for (let i = 0; i < seconds * 60; i++) p = step(p, 1 / 60, area, rand)
+  return p
+}
+
+describe('pet', () => {
+  it('floor par idle se shuru hoti hai', () => {
+    expect(createPet(area)).toMatchObject({ mode: 'idle', y: 600 })
+  })
+  it('idle ke baad chalti hai aur target par rukti hai', () => {
+    let p = run(createPet(area), 3.5)
+    expect(p.mode).toBe('walk')
+    expect(p.facing).toBe(-1)
+    p = run(p, 7)
+    expect(p.mode).toBe('idle')
+    expect(p.x).toBe(500)
+  })
+  it('phenkne par girti hai aur floor par ruk jaati hai', () => {
+    const p = run(release({ ...createPet(area), mode: 'drag', y: 100, vx: 5000, vy: 0 }), 5, () => 1)
+    expect(p.mode).toBe('idle')
+    expect(p.y).toBe(600)
+    expect(p.x).toBeGreaterThanOrEqual(0)
+    expect(p.x).toBeLessThanOrEqual(1000)
+  })
+  it('drag ke dauran khud nahi hilti', () => {
+    const p: Pet = { ...createPet(area), mode: 'drag', x: 10, y: 20 }
+    expect(run(p, 2)).toEqual(p)
+  })
+})

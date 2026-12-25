@@ -1,0 +1,37 @@
+# SENSEI
+
+Shushi: ek 3D desktop companion jo Windows taskbar par chalti hai.
+
+## Chalao (Windows, Node.js 22+)
+
+    npm install
+    npm run dev
+
+Band karne ke liye: system tray mein pink icon par right-click > Band karo.
+
+## Abhi kya hota hai (Phase 1)
+- Transparent, always-on-top window; khali jagah ke click neeche wali app ko jaate hain
+- Taskbar par idle aur walk, palkein jhapakna, cursor dekhna
+- Drag karke uthao aur phenko: girti aur bounce karti hai
+- Click: khush hokar haath hilati hai
+- Tray: wapas lao, model badlo, band karo
+
+## Apna model
+VRoid Studio (free) mein banao, VRM export karo, aur `assets/models/shushi.vrm` naam se rakho
+(ya tray > "Model badlo").
+
+`placeholder.vrm` pixiv Inc. ka VRM1_Constraint_Twist_Sample hai (pixiv/three-vrm repo se,
+VRM Public License 1.0).
+
+## Roadmap
+- [x] Phase 1: desktop avatar
+- [ ] Phase 2: Gemini voice + chat, lip-sync
+- [ ] Phase 3: focus timer, goals, encrypted memory
+- [ ] Phase 4: apps kholna, screen padhna, browser agent, teaching board
+
+## Test
+    npm test
+    npm run typecheck
+
+## Credit
+Idea NAMAN-VERMA-02/manyaki-companion se inspired. Code alag se likha gaya hai.
