@@ -13,6 +13,7 @@ export class Avatar {
   private time = 0
   private blinkIn = 2
   private happy = 0
+  talking = false
   private yaw = 0
   private look = new THREE.Object3D()
 
@@ -82,6 +83,8 @@ export class Avatar {
     face?.setValue('blink', this.blinkIn < 0 && this.happy === 0 ? 1 : 0)
     face?.setValue('happy', Math.min(1, this.happy * 2))
     face?.setValue('surprised', hanging ? 0.8 : 0)
+    // bolte waqt honth hilao
+    face?.setValue('aa', this.talking ? Math.abs(Math.sin(t * 11) * Math.sin(t * 4.3)) * 0.8 : 0)
 
     this.vrm.update(dt)
   }

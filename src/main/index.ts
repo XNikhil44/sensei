@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createPet, release, step, type Area, type Pet } from '../shared/pet'
-import type { Frame } from '../shared/ipc'
+import type { Frame, Result } from '../shared/ipc'
+import { askGemini, MAX_TURNS, type Turn } from '../shared/brain'
 
 const W = 260
 const H = 420
@@ -14,7 +15,7 @@ let grab: { dx: number; dy: number } | null = null
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json')
 
-function readSettings(): { model?: string } {
+function readSettings(): { model?: string; geminiModel?: string; key?: string } {
   try { return JSON.parse(readFileSync(settingsFile(), 'utf8')) } catch { return {} }
 }
 
@@ -38,9 +39,57 @@ function createWindow() {
     webPreferences: { preload: join(__dirname, '../preload/index.js'), backgroundThrottling: false }
   })
   win.setAlwaysOnTop(true, 'screen-saver')
+  win.on('closed', () => app.quit())
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }
+
+// --- Chat ---
+let chatWin: BrowserWindow | null = null
+let history: Turn[] = []
+
+function openChat() {
+  if (chatWin) return chatWin.focus()
+  chatWin = new BrowserWindow({
+    width: 340, height: 460, title: 'Shushi se baat karo', autoHideMenuBar: true,
+    webPreferences: { preload: join(__dirname, '../preload/index.js') }
+  })
+  chatWin.on('closed', () => { chatWin = null })
+  const url = process.env.ELECTRON_RENDERER_URL
+  if (url) chatWin.loadURL(`${url}/chat.html`)
+  else chatWin.loadFile(join(__dirname, '../renderer/chat.html'))
+}
+
+function loadKey(): string | null {
+  try {
+    const stored = readSettings().key
+    return stored ? safeStorage.decryptString(Buffer.from(stored, 'base64')) : null
+  } catch { return null }
+}
+
+ipcMain.on('chat:open', openChat)
+ipcMain.handle('key:has', () => loadKey() !== null)
+ipcMain.handle('key:save', (_e, key: unknown): Result => {
+  if (typeof key !== 'string' || !key.trim()) return { ok: false, error: 'Key khali hai' }
+  if (!safeStorage.isEncryptionAvailable()) return { ok: false, error: 'Is PC par encryption available nahi' }
+  const encrypted = safeStorage.encryptString(key.trim()).toString('base64')
+  writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), key: encrypted }))
+  return { ok: true, text: '' }
+})
+ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
+  const key = loadKey()
+  if (!key) return { ok: false, error: 'Pehle API key daalo' }
+  if (typeof message !== 'string' || !message.trim()) return { ok: false, error: 'Message khali hai' }
+  const next: Turn[] = [...history, { role: 'user', text: message.slice(0, 2000) }]
+  try {
+    const text = await askGemini(next, key, readSettings().geminiModel)
+    history = [...next, { role: 'model' as const, text }].slice(-MAX_TURNS * 2)
+    win.webContents.send('pet:say', text)
+    return { ok: true, text }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Kuch gadbad hui' }
+  }
+})
 
 async function chooseModel() {
   const r = await dialog.showOpenDialog({ title: 'VRM model chuno', filters: [{ name: 'VRM', extensions: ['vrm'] }], properties: ['openFile'] })
@@ -55,6 +104,7 @@ function createTray() {
   tray = new Tray(nativeImage.createFromBitmap(px, { width: 16, height: 16 }))
   tray.setToolTip('SENSEI - Shushi')
   tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Chat kholo', click: openChat },
     { label: 'Shushi ko wapas lao', click: () => { pet = createPet(area()); win.showInactive() } },
     { label: 'Model badlo (.vrm)...', click: chooseModel },
     { type: 'separator' },
@@ -65,7 +115,7 @@ function createTray() {
 function loop() {
   let last = Date.now()
   setInterval(() => {
-    if (win.isDestroyed()) return
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return
     const now = Date.now()
     const dt = Math.min((now - last) / 1000, 0.05)
     last = now

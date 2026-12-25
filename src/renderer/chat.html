@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:*" />
+    <title>Shushi se baat karo</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; height: 100vh; display: flex; flex-direction: column; font: 14px 'Segoe UI', sans-serif; background: #fff5f9; color: #222; }
+      #log { flex: 1; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+      .msg { padding: 7px 10px; border-radius: 10px; max-width: 85%; white-space: pre-wrap; }
+      .user { align-self: flex-end; background: #ff69b4; color: #fff; }
+      .model { background: #fff; }
+      .info { align-self: center; color: #666; font-size: 12px; }
+      form { display: flex; gap: 6px; padding: 8px; }
+      input { flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 8px; }
+      button { border: 0; border-radius: 8px; background: #ff69b4; color: #fff; padding: 0 14px; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="log"></div>
+    <form id="keyForm" hidden>
+      <input id="key" type="password" placeholder="Gemini API key yahan paste karo" autocomplete="off" />
+      <button>Save</button>
+    </form>
+    <form id="chatForm">
+      <input id="text" placeholder="Kuch bhi pucho..." autocomplete="off" maxlength="2000" />
+      <button>Bhejo</button>
+    </form>
+    <script type="module" src="./chat.ts"></script>
+  </body>
+</html>

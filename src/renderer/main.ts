@@ -21,6 +21,18 @@ const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20)
 const avatar = new Avatar()
 let frame: Frame = { mode: 'idle', facing: 0, cursorX: 0, cursorY: 0 }
 window.sensei.onFrame((f) => { frame = f })
+window.sensei.onSay((text) => {
+  speechSynthesis.cancel()
+  const speech = new SpeechSynthesisUtterance(text)
+  const voice = speechSynthesis.getVoices().find((v) => /(en|hi)[-_]IN/i.test(v.lang))
+  if (voice) speech.voice = voice
+  speech.pitch = 1.3
+  speech.onstart = () => { avatar.talking = true }
+  speech.onend = speech.onerror = () => { avatar.talking = false }
+  speechSynthesis.speak(speech)
+})
+addEventListener('dblclick', () => window.sensei.openChat())
+speechSynthesis.getVoices() // voices pehle se load kar lo
 
 /** pair window ke bottom par, sir ke upar thodi jagah */
 function fitCamera() {
@@ -78,7 +90,7 @@ async function start() {
   renderer.setAnimationLoop((now) => {
     const dt = (now - last) / 1000
     // idle mein 30 fps, CPU bachane ke liye
-    if (frame.mode === 'idle' && dt < 1 / 31) return
+    if (frame.mode === 'idle' && !avatar.talking && dt < 1 / 31) return
     last = now
     avatar.update(Math.min(dt, 0.05), frame, innerWidth, innerHeight)
     renderer.render(scene, camera)
