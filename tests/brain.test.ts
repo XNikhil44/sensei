@@ -17,6 +17,10 @@ describe('brain', () => {
     const body = { candidates: [{ content: { parts: [{ text: 'soch', thought: true }, { text: 'Namaste!' }] } }] }
     await expect(askGemini(hi, 'k', 'm', reply(200, body))).resolves.toBe('Namaste!')
   })
+  it('timeout par saaf message deta hai', async () => {
+    const hang = (async () => { throw new DOMException('aborted', 'TimeoutError') }) as typeof fetch
+    await expect(askGemini(hi, 'k', 'm', hang)).rejects.toThrow('timeout')
+  })
   it('429 par saaf message deta hai', async () => {
     await expect(askGemini(hi, 'k', 'm', reply(429, {}))).rejects.toThrow('limit')
   })

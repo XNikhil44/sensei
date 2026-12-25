@@ -1,5 +1,5 @@
 // Gemini se baat karne ka logic (Electron se alag, test ho sakta hai).
-export const DEFAULT_MODEL = 'gemini-3.8-flash'
+export const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
 export const MAX_TURNS = 12
 
 export const PERSONA = `Tum Shushi ho, SENSEI app ki 3D desktop companion.
@@ -25,15 +25,18 @@ export async function askGemini(
   model = DEFAULT_MODEL,
   fetcher: typeof fetch = fetch
 ): Promise<string> {
+  const slow = 'Gemini se jawab nahi aaya (timeout). Internet/VPN check karke dobara bhejo'
   const res = await fetcher(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify(buildRequest(history)),
-      signal: AbortSignal.timeout(30_000)
+      signal: AbortSignal.timeout(60_000)
     }
-  )
+  ).catch((err: Error) => {
+    throw new Error(err.name === 'TimeoutError' || err.name === 'AbortError' ? slow : 'Internet se connect nahi ho paya')
+  })
   if (!res.ok) {
     if (res.status === 429) throw new Error('Free limit khatam ho gayi, thodi der baad try karo')
     if (res.status === 400 || res.status === 403) throw new Error('API key check karo (request reject hui)')
