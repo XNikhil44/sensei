@@ -6,6 +6,7 @@
   "license": "MIT",
   "author": "Nikhil Kumar",
   "scripts": {
+    "postinstall": "node node_modules/electron/install.js",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
