@@ -1,4 +1,5 @@
 import type { Bridge } from '../shared/ipc'
+import { record } from './mic'
 
 const { sensei } = window as unknown as { sensei: Bridge }
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -40,5 +41,37 @@ $('chatForm').addEventListener('submit', async (e) => {
   add(result.ok ? 'model' : 'info', result.ok ? result.text : result.error)
   busy = false
 })
+
+const mic = $<HTMLButtonElement>('mic')
+let recording: Awaited<ReturnType<typeof record>> | null = null
+let micBusy = false
+
+async function toggleMic() {
+  if (micBusy || busy) return
+  micBusy = true
+  try {
+    if (!recording) {
+      recording = await record(toggleMic)
+      mic.textContent = '⏹'
+      add('info', 'Sun rahi hoon... rokne ke liye dobara dabao')
+      return
+    }
+    const active = recording
+    recording = null
+    mic.textContent = '⏳'
+    const heard = await sensei.transcribe(await active.stop())
+    mic.textContent = '🎤'
+    if (!heard.ok) return add('info', heard.error)
+    text.value = heard.text.slice(0, 2000)
+    $<HTMLFormElement>('chatForm').requestSubmit()
+  } catch {
+    recording = null
+    mic.textContent = '🎤'
+    add('info', 'Mic nahi chala. Windows Settings > Privacy > Microphone check karo')
+  } finally {
+    micBusy = false
+  }
+}
+mic.addEventListener('click', toggleMic)
 
 refreshKey()

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createPet, release, step, type Area, type Pet } from '../shared/pet'
 import type { Frame, Result } from '../shared/ipc'
-import { askGemini, MAX_TURNS, type Turn } from '../shared/brain'
+import { askGemini, transcribe, MAX_TURNS, type Turn } from '../shared/brain'
 
 const W = 260
 const H = 420
@@ -86,6 +86,17 @@ ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
     history = [...next, { role: 'model' as const, text }].slice(-MAX_TURNS * 2)
     win.webContents.send('pet:say', text)
     return { ok: true, text }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Kuch gadbad hui' }
+  }
+})
+
+ipcMain.handle('chat:transcribe', async (_e, wav: unknown): Promise<Result> => {
+  const key = loadKey()
+  if (!key) return { ok: false, error: 'Pehle API key daalo' }
+  if (!(wav instanceof Uint8Array) || wav.length > 2_000_000) return { ok: false, error: 'Recording sahi nahi hai' }
+  try {
+    return { ok: true, text: await transcribe(Buffer.from(wav).toString('base64'), key, readSettings().geminiModel) }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Kuch gadbad hui' }
   }

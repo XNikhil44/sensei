@@ -18,6 +18,7 @@ Band karne ke liye: system tray mein pink icon par right-click > Band karo.
 
 ## Chat
 Shushi par double-click (ya tray > Chat kholo). Pehli baar free key daalo: https://aistudio.google.com/apikey
+🎤 dabao, bolo, dobara dabao.
 Key Windows encryption se save hoti hai. Messages Google Gemini ko jaate hain.
 Model badalna ho to `%APPDATA%/sensei/settings.json` mein `geminiModel` likho.
 
@@ -30,7 +31,7 @@ VRM Public License 1.0).
 
 ## Roadmap
 - [x] Phase 1: desktop avatar
-- [ ] Phase 2: [x] Gemini text chat, bol kar jawab, lip-sync; [ ] mic se baat
+- [ ] Phase 2: [x] Gemini text chat, bol kar jawab, lip-sync; [x] mic se baat
 - [ ] Phase 3: focus timer, goals, encrypted memory
 - [ ] Phase 4: apps kholna, screen padhna, browser agent, teaching board
 

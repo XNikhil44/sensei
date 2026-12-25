@@ -11,7 +11,8 @@ const bridge: Bridge = {
   onSay: (cb) => { ipcRenderer.on('pet:say', (_e, text: string) => cb(text)) },
   hasKey: () => ipcRenderer.invoke('key:has'),
   saveKey: (key) => ipcRenderer.invoke('key:save', key),
-  chat: (message) => ipcRenderer.invoke('chat:send', message)
+  chat: (message) => ipcRenderer.invoke('chat:send', message),
+  transcribe: (wav) => ipcRenderer.invoke('chat:transcribe', wav)
 }
 
 contextBridge.exposeInMainWorld('sensei', bridge)

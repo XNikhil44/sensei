@@ -19,19 +19,35 @@ export function buildRequest(history: Turn[]) {
   }
 }
 
-export async function askGemini(
+export function askGemini(
   history: Turn[],
   key: string,
   model = DEFAULT_MODEL,
   fetcher: typeof fetch = fetch
 ): Promise<string> {
+  return generate(buildRequest(history), key, model, fetcher)
+}
+
+/** Bole hue audio (base64 WAV) ko text mein badlo. */
+export function transcribe(
+  wavBase64: string,
+  key: string,
+  model = DEFAULT_MODEL,
+  fetcher: typeof fetch = fetch
+): Promise<string> {
+  const prompt = 'Is audio mein jo bola gaya hai wahi likho. Hindi ya Hinglish ko Roman script mein likho. Sirf bole hue shabd do, jawab mat do.'
+  const body = { contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: 'audio/wav', data: wavBase64 } }] }] }
+  return generate(body, key, model, fetcher)
+}
+
+async function generate(body: object, key: string, model: string, fetcher: typeof fetch): Promise<string> {
   const slow = 'Gemini se jawab nahi aaya (timeout). Internet/VPN check karke dobara bhejo'
   const res = await fetcher(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify(buildRequest(history)),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(60_000)
     }
   ).catch((err: Error) => {

@@ -19,6 +19,7 @@ export interface Bridge {
   hasKey(): Promise<boolean>
   saveKey(key: string): Promise<Result>
   chat(message: string): Promise<Result>
+  transcribe(wav: Uint8Array): Promise<Result>
 }
 
 export type Result = { ok: true; text: string } | { ok: false; error: string }
