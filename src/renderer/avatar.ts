@@ -295,6 +295,7 @@ export class Avatar {
     // During a walk look along the route, not at the camera over one shoulder.
     this.look.position.set(1.5 * Math.sin(this.yaw) + this.gaze.x * Math.cos(this.yaw),
       this.height * .89 + this.gaze.y, 1.5 * Math.cos(this.yaw) - this.gaze.x * Math.sin(this.yaw))
+    if (pose?.roll) this.look.position.set(this.vrm.humanoid.getRawBoneNode('head')!.getWorldPosition(this.point).x, this.point.y + 0.05, 2)
     this.look.updateMatrixWorld()
 
     this.blinkIn -= dt
@@ -319,21 +320,26 @@ export class Avatar {
     if (pose?.drop) {
       const floor = f.dip * (this.height * VIEW_SCALE) / viewH // taskbar ka upari kinara
       this.ground(w * ease, floor, !!pose.seat && f.dip > 20)
-      if (pose.roll) this.restHead(w * ease)
+      if (pose.rest) this.level(w * ease)
     }
   }
 
-  /** sir aur kamar dono ek hi satah par: warna sir hawa mein latka dikhta hai */
-  private restHead(k: number) {
-    const bone = (name: VRMHumanBoneName) => this.vrm.humanoid.getRawBoneNode(name)!
+  /** kohni aur kamar ek hi satah par, warna ek hawa mein latakta hai */
+  private level(k: number) {
     this.root.updateMatrixWorld(true)
-    const head = bone('head').getWorldPosition(this.point)
-    bone('neck').getWorldPosition(this.neckPoint)
-    // head bone khopdi ke neeche hota hai; beech tak thoda aage jao
-    head.addScaledVector(this.neckPoint.sub(head).normalize(), -0.07)
-    const hips = bone('hips').getWorldPosition(this.neckPoint)
-    const gap = (head.y - 0.11) - (hips.y - 0.11)
-    this.tip = THREE.MathUtils.clamp(this.tip + Math.atan2(gap, Math.abs(head.x - hips.x)) * k, -0.15, 0.45)
+    const at = (name: VRMHumanBoneName, out: THREE.Vector3) => this.vrm.humanoid.getRawBoneNode(name)!.getWorldPosition(out)
+    const front = at('leftLowerArm', this.point)
+    if (at('rightLowerArm', this.neckPoint).y < front.y) front.copy(this.neckPoint)
+    const hips = at('hips', this.neckPoint)
+    const gap = (front.y - 0.04) - (hips.y - 0.1)
+    this.tip = THREE.MathUtils.clamp(this.tip + Math.atan2(gap, Math.abs(front.x - hips.x)) * k, -0.3, 0.45)
+  }
+
+  /** head bone khopdi ke neeche hota hai; ye uska beech deta hai */
+  private skull(out: THREE.Vector3) {
+    const head = this.vrm.humanoid.getRawBoneNode('head')!.getWorldPosition(out)
+    const neck = this.vrm.humanoid.getRawBoneNode('neck')!.getWorldPosition(new THREE.Vector3())
+    return head.addScaledVector(neck.sub(head).normalize(), -0.07)
   }
 
   /**
@@ -343,6 +349,7 @@ export class Avatar {
   private ground(k: number, floor: number, seat: boolean) {
     this.root.updateMatrixWorld(true)
     const radius: [VRMHumanBoneName, number][] = seat ? [['hips', 0.1]] : [
+      ['leftLowerArm', 0.04], ['rightLowerArm', 0.04],
       ['head', floor > 0 ? 0.11 : 0.19], ['chest', 0.12], ['hips', 0.11],
       ['leftLowerLeg', 0.05], ['rightLowerLeg', 0.05], ['leftHand', 0.02], ['rightHand', 0.02],
       ['leftFoot', this.leg.ankleHeight], ['rightFoot', this.leg.ankleHeight], ['leftToes', 0.015], ['rightToes', 0.015]
@@ -351,11 +358,8 @@ export class Avatar {
     for (const [name, r] of radius) {
       const node = this.vrm.humanoid.getRawBoneNode(name)
       if (!node) continue
-      node.getWorldPosition(this.point)
-      if (name === 'head') {
-        const neck = this.vrm.humanoid.getRawBoneNode('neck')!.getWorldPosition(this.neckPoint)
-        this.point.addScaledVector(neck.sub(this.point).normalize(), -0.07)
-      }
+      if (name === 'head') this.skull(this.point)
+      else node.getWorldPosition(this.point)
       low = Math.min(low, this.point.y - r)
     }
     this.lift -= (low - floor) * k
