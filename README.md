@@ -22,6 +22,16 @@ Shushi par double-click (ya tray > Chat kholo). Pehli baar free key daalo: https
 Key Windows encryption se save hoti hai. Messages Google Gemini ko jaate hain.
 Model badalna ho to `%APPDATA%/sensei/settings.json` mein `geminiModel` likho.
 
+## Commands (bina internet ke bhi)
+| Bolo ya likho | Kaam |
+|---|---|
+| `40 minute focus` / `focus band` / `kitna time bacha` | focus timer |
+| `goal add graphs revise` / `mere goals` / `1 ho gaya` | goals |
+| `yaad rakho mera exam Monday ko hai` / `kya yaad hai` / `sab bhool jao` | memory |
+
+Memory PC par encrypted rehti hai. Normal chat ke saath saved facts aur goals Gemini ko bheje jaate hain.
+Mic ki awaaz bhi text banane ke liye Gemini ko jaati hai.
+
 ## Apna model
 VRoid Studio (free) mein banao, VRM export karo, aur `assets/models/shushi.vrm` naam se rakho
 (ya tray > "Model badlo").
@@ -31,8 +41,8 @@ VRM Public License 1.0).
 
 ## Roadmap
 - [x] Phase 1: desktop avatar
-- [ ] Phase 2: [x] Gemini text chat, bol kar jawab, lip-sync; [x] mic se baat
-- [ ] Phase 3: focus timer, goals, encrypted memory
+- [x] Phase 2: Gemini text chat, bol kar jawab, lip-sync; mic se baat
+- [x] Phase 3: focus timer, goals, encrypted memory
 - [ ] Phase 4: apps kholna, screen padhna, browser agent, teaching board
 
 ## Test

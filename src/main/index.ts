@@ -1,9 +1,10 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, Tray } from 'electron'
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createPet, release, step, type Area, type Pet } from '../shared/pet'
 import type { Frame, Result } from '../shared/ipc'
-import { askGemini, transcribe, MAX_TURNS, type Turn } from '../shared/brain'
+import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '../shared/companion'
+import { askGemini, transcribe, DEFAULT_MODEL, MAX_TURNS, type Turn } from '../shared/brain'
 
 const W = 260
 const H = 420
@@ -67,6 +68,33 @@ function loadKey(): string | null {
   } catch { return null }
 }
 
+// --- Memory (disk par encrypted) ---
+const memoryFile = () => join(app.getPath('userData'), 'memory.bin')
+let memory: Memory = emptyMemory()
+
+function loadMemory() {
+  if (!existsSync(memoryFile())) return
+  try {
+    memory = { ...emptyMemory(), ...JSON.parse(safeStorage.decryptString(readFileSync(memoryFile()))) }
+  } catch {
+    copyFileSync(memoryFile(), `${memoryFile()}.bak`) // kharab file ko overwrite hone se pehle bacha lo
+  }
+}
+
+function saveMemory(next: Memory) {
+  memory = next
+  if (safeStorage.isEncryptionAvailable()) writeFileSync(memoryFile(), safeStorage.encryptString(JSON.stringify(next)))
+}
+
+function checkTimer() {
+  if (win.webContents.isLoading()) return
+  const done = tick(memory, Date.now())
+  if (!done) return
+  saveMemory(done.memory)
+  win.webContents.send('pet:say', done.message)
+  if (Notification.isSupported()) new Notification({ title: 'Shushi', body: done.message }).show()
+}
+
 ipcMain.on('chat:open', openChat)
 ipcMain.handle('key:has', () => loadKey() !== null)
 ipcMain.handle('key:save', (_e, key: unknown): Result => {
@@ -77,12 +105,19 @@ ipcMain.handle('key:save', (_e, key: unknown): Result => {
   return { ok: true, text: '' }
 })
 ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
+  if (typeof message !== 'string' || !message.trim()) return { ok: false, error: 'Message khali hai' }
+  const command = parseCommand(message)
+  if (command) {
+    const done = apply(memory, command, Date.now())
+    saveMemory(done.memory)
+    win.webContents.send('pet:say', done.reply)
+    return { ok: true, text: done.reply }
+  }
   const key = loadKey()
   if (!key) return { ok: false, error: 'Pehle API key daalo' }
-  if (typeof message !== 'string' || !message.trim()) return { ok: false, error: 'Message khali hai' }
   const next: Turn[] = [...history, { role: 'user', text: message.slice(0, 2000) }]
   try {
-    const text = await askGemini(next, key, readSettings().geminiModel)
+    const text = await askGemini(next, key, readSettings().geminiModel ?? DEFAULT_MODEL, fetch, context(memory))
     history = [...next, { role: 'model' as const, text }].slice(-MAX_TURNS * 2)
     win.webContents.send('pet:say', text)
     return { ok: true, text }
@@ -165,7 +200,9 @@ else app.whenReady().then(() => {
   pet = createPet(area())
   createWindow()
   createTray()
+  loadMemory()
   loop()
+  setInterval(checkTimer, 1000)
 })
 
 app.on('window-all-closed', () => app.quit())

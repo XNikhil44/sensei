@@ -5,16 +5,18 @@ export const MAX_TURNS = 12
 export const PERSONA = `Tum Shushi ho, SENSEI app ki 3D desktop companion.
 Hinglish mein (Roman script) baat karo, warm aur playful, 1-3 chhote sentences.
 Tumhara jawab bol kar sunaya jayega, isliye markdown, list ya emoji mat use karo.
-Jo nahi pata, saaf bolo. Abhi tum PC control ya reminders nahi kar sakti; aisa dikhawa mat karo.`
+Jo nahi pata, saaf bolo. Abhi tum PC control nahi kar sakti; aisa dikhawa mat karo.
+Timer, goals aur memory app sirf in commands se chalata hai: "40 minute focus", "goal add ...", "1 ho gaya",
+"mere goals", "yaad rakho ...". Aisa kuch chahiye to user ko command batao, khud karne ka dawa mat karo.`
 
 export interface Turn {
   role: 'user' | 'model'
   text: string
 }
 
-export function buildRequest(history: Turn[]) {
+export function buildRequest(history: Turn[], extra = '') {
   return {
-    systemInstruction: { parts: [{ text: PERSONA }] },
+    systemInstruction: { parts: [{ text: extra ? `${PERSONA}\n\n${extra}` : PERSONA }] },
     contents: history.slice(-(MAX_TURNS * 2 - 1)).map((t) => ({ role: t.role, parts: [{ text: t.text }] }))
   }
 }
@@ -23,9 +25,10 @@ export function askGemini(
   history: Turn[],
   key: string,
   model = DEFAULT_MODEL,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  extra = ''
 ): Promise<string> {
-  return generate(buildRequest(history), key, model, fetcher)
+  return generate(buildRequest(history, extra), key, model, fetcher)
 }
 
 /** Bole hue audio (base64 WAV) ko text mein badlo. */

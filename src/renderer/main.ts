@@ -22,6 +22,7 @@ const avatar = new Avatar()
 let frame: Frame = { mode: 'idle', facing: 0, cursorX: 0, cursorY: 0 }
 window.sensei.onFrame((f) => { frame = f })
 window.sensei.onSay((text) => {
+  if (/poore!|Shabash/.test(text)) avatar.cheer()
   speechSynthesis.cancel()
   const speech = new SpeechSynthesisUtterance(text)
   const voice = speechSynthesis.getVoices().find((v) => /(en|hi)[-_]IN/i.test(v.lang))
