@@ -4,6 +4,7 @@ import { VRM, VRMLoaderPlugin, VRMUtils, type VRMHumanBoneName } from '@pixiv/th
 import type { Frame } from '../shared/ipc'
 import { GESTURES, IDLE_GESTURES, weight, type Bone, type Face, type GestureName, type Hand, type Pose, type V3 } from '../shared/gestures'
 import { swing, type Swing } from '../shared/physics'
+import { styleShushi } from './shushi'
 
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'] as const
 const SLEEP_AFTER = 180 // itne second cursor na hile to so jaati hai
@@ -15,6 +16,7 @@ export class Avatar {
   /** 0..1, awaaz ki loudness; null = chup */
   mouth: number | null = null
   private vrm!: VRM
+  private outfit: ReturnType<typeof styleShushi>
   /** VRM 0.x aur 1.0 mein bone axes ulte hote hain */
   private sign = 1
   private time = 0
@@ -59,6 +61,7 @@ export class Avatar {
     this.inner.add(this.vrm.scene)
     this.pivot.add(this.inner)
     this.root.add(this.pivot)
+    this.outfit = styleShushi(this.vrm)
     if (this.vrm.lookAt) this.vrm.lookAt.target = this.look
   }
 
@@ -222,6 +225,7 @@ export class Avatar {
     for (const [k, v] of Object.entries(face)) manager?.setValue(k, v)
     manager?.setValue('aa', this.mouth ?? 0)
 
+    this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag')
     this.vrm.update(dt)
   }
 }

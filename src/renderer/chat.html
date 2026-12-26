@@ -1,33 +1,45 @@
 <!doctype html>
-<html>
+<html lang="hi-Latn">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:*" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:*" />
     <title>Shushi se baat karo</title>
-    <style>
-      * { box-sizing: border-box; }
-      body { margin: 0; height: 100vh; display: flex; flex-direction: column; font: 14px 'Segoe UI', sans-serif; background: #fff5f9; color: #222; }
-      #log { flex: 1; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
-      .msg { padding: 7px 10px; border-radius: 10px; max-width: 85%; white-space: pre-wrap; }
-      .user { align-self: flex-end; background: #ff69b4; color: #fff; }
-      .model { background: #fff; }
-      .info { align-self: center; color: #666; font-size: 12px; }
-      form { display: flex; gap: 6px; padding: 8px; }
-      input { flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 8px; }
-      button { border: 0; border-radius: 8px; background: #ff69b4; color: #fff; padding: 0 14px; }
-      [hidden] { display: none; }
-    </style>
+    <link rel="stylesheet" href="./chat.css" />
   </head>
   <body>
-    <div id="log"></div>
+    <header>
+      <img src="./shushi.svg" alt="" width="46" height="46">
+      <div><strong>Shushi</strong><small id="status" role="status">Ready</small></div>
+      <button id="settings" aria-controls="keyForm" aria-expanded="false" title="Gemini API key" aria-label="Gemini API key">
+        <svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="5"/><path d="m12 12 9 9m-3-3 3-3m-6 0 2-2"/></svg>
+      </button>
+    </header>
     <form id="keyForm" hidden>
-      <input id="key" type="password" placeholder="Gemini API key yahan paste karo" autocomplete="off" />
-      <button>Save</button>
+      <label for="key">AI chat ke liye key <b>aistudio.google.com/apikey</b></label>
+      <div><input id="key" type="password" placeholder="Gemini API key" autocomplete="off" required />
+        <button>Save</button>
+      </div>
     </form>
+    <main id="log" role="log" aria-label="Chat">
+      <section id="welcome">
+        <div class="portrait"><img src="./shushi.svg" alt="" /></div>
+        <h1>Hey, main Shushi!</h1>
+        <p>Kuch puchho ya ek gesture chuno.</p>
+      </section>
+    </main>
+    <div id="typing" hidden aria-label="Shushi soch rahi hai"><i></i><i></i><i></i></div>
+    <nav aria-label="Gestures">
+      <button data-command="dil banao"><svg viewBox="0 0 24 24"><path fill="#ff92ae" d="M12 21 3 12C-3 4 7 0 12 6 17 0 27 4 21 12Z"/></svg>Dil</button>
+      <button data-command="dance karo"><svg viewBox="0 0 24 24"><path d="M8 17V6l12-3v12M8 10l12-3"/><ellipse cx="5" cy="18" rx="3" ry="2.5" fill="currentColor"/><ellipse cx="17" cy="16" rx="3" ry="2.5" fill="currentColor"/></svg>Dance</button>
+      <button data-command="nyan"><svg viewBox="0 0 24 24"><path fill="#ffe6be" d="m3 11 1-8 5 4q3-1 6 0l5-4 1 8Q25 21 12 21T3 11Z"/><path d="M8 12v1m8-1v1m-6 3q1 1 2 0 1 1 2 0"/></svg>Nyan</button>
+      <button data-command="so jao"><svg viewBox="0 0 24 24"><path fill="#b2ccff" d="M11 3a9 9 0 1 0 10 11A8 8 0 0 1 11 3Z"/><path d="M18 3v6m-3-3h6"/></svg>Sleep</button>
+    </nav>
     <form id="chatForm">
-      <input id="text" placeholder="Kuch bhi pucho..." autocomplete="off" maxlength="2000" />
-      <button type="button" id="mic" title="Bolne ke liye dabao">🎤</button>
-      <button>Bhejo</button>
+      <input id="text" aria-label="Message" placeholder="Kuch bhi puchho..." autocomplete="off" maxlength="2000" />
+      <button type="button" id="mic" title="Bolne ke liye dabao" aria-label="Microphone" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 1 0 14 0m-7 7v4m-3 0h6"/></svg>
+      </button>
+      <button id="send" title="Bhejo" aria-label="Bhejo"><svg viewBox="0 0 24 24"><path d="m4 12 8-8 8 8m-8-8v16"/></svg></button>
     </form>
     <script type="module" src="./chat.ts"></script>
   </body>
