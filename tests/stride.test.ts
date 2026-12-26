@@ -1,39 +1,86 @@
+import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { createPet, step, stroll, walkCommand, WALK_SPEED, type Area } from '../src/shared/pet'
 import { stride, WALK_YAW } from '../src/shared/stride'
 
 const area: Area = { minX: 0, maxX: 1500, floorY: 700 }
-const leg = { thigh: .353, shin: .415, thighRest: .021, shinRest: .06, ankleHeight: .1 }
+const leg = { thigh: .353, shin: .415, thighRest: .021, shinRest: .06, ankleHeight: .1, socket: { x: .077, y: -.04, z: -.004 } }
 const pixels = 210
-const sample = (distance: number, total = 444) => stride({ distance, total }, leg, pixels)
+const sample = (distance: number, total = 360) => stride({ distance, total }, leg, pixels)
 
-// Reconstruct the ankle in screen space from the actual joint rotations.
+// Forward kinematics independent of the solver. Include the moving pelvis.
+const X = new Vector3(1, 0, 0)
+const Y = new Vector3(0, 1, 0)
+const Z = new Vector3(0, 0, 1)
 function ankle(distance: number, side: 'left' | 'right') {
   const pose = sample(distance)
-  const { upper, lower, foot } = pose[side]
-  const a = upper + leg.thighRest
-  const b = upper + lower + leg.shinRest
-  const z = leg.thigh * (Math.sin(leg.thighRest) - Math.sin(a)) + leg.shin * (Math.sin(leg.shinRest) - Math.sin(b))
-  const y = leg.thigh * (Math.cos(leg.thighRest) - Math.cos(a)) + leg.shin * (Math.cos(leg.shinRest) - Math.cos(b))
-  return { x: distance + z * pixels * Math.sin(WALK_YAW), height: (y - pose.drop) * pixels, pitch: upper + lower + foot }
+  const { upper, lower, lean, pitch } = pose[side]
+  const socket = new Vector3(side === 'left' ? leg.socket.x : -leg.socket.x, leg.socket.y, leg.socket.z)
+  socket.applyAxisAngle(Z, pose.roll).applyAxisAngle(Y, pose.yaw)
+  const thigh = new Vector3(0, -leg.thigh, 0).applyAxisAngle(X, leg.thighRest + upper)
+  const shin = new Vector3(0, -leg.shin, 0).applyAxisAngle(X, leg.shinRest + upper + lower)
+  const foot = socket.add(thigh.add(shin).applyAxisAngle(Z, lean))
+  foot.x += pose.sway
+  foot.y -= pose.drop
+  return { x: distance + foot.applyAxisAngle(Y, WALK_YAW).x * pixels, height: foot.y * pixels, pitch }
 }
 
 describe('distance-driven walk', () => {
-  it('plants each support foot at a fixed screen point with a level sole', () => {
-    for (let d = 37; d < 407; d += 2) {
-      const index = Math.floor(d / 74 + .5)
-      const foot = ankle(d, index % 2 ? 'left' : 'right')
-      expect(foot.x).toBeCloseTo(index * 74, 4)
-      expect(foot.height).toBeCloseTo(0, 4)
-      expect(foot.pitch).toBeCloseTo(0, 4)
+  it('plants the stance foot through hip roll, twist and weight transfer', () => {
+    for (let i = 0; i <= 6; i++) {
+      const side = i % 2 ? 'left' : 'right'
+      const contact = ankle(i * 60, side)
+      for (let d = Math.max(0, i * 60 - 30); d < Math.min(360, i * 60 + 30); d++) {
+        const foot = ankle(d, side)
+        expect(foot.x).toBeCloseTo(contact.x, 4)
+        expect(foot.height).toBeCloseTo(contact.height, 4)
+        expect(foot.pitch).toBeCloseTo(0, 4)
+      }
     }
   })
 
-  it('alternates clearance and moves the corresponding arm back', () => {
-    expect(ankle(74, 'right').height).toBeGreaterThan(10)
-    expect(ankle(148, 'left').height).toBeGreaterThan(10)
-    expect(sample(37).arms).toBeCloseTo(1)
-    expect(sample(111).arms).toBeCloseTo(-1)
+  it('lifts the trailing heel, clears the ground and presents the heel before landing', () => {
+    for (const [d, side] of [[60, 'right'], [120, 'left']] as const) {
+      expect(ankle(d - 14, side).pitch).toBeGreaterThan(.15)
+      const clearance = ankle(d, side).height - ankle(0, side).height
+      expect(clearance).toBeGreaterThan(6)
+      expect(clearance).toBeLessThan(12)
+      expect(ankle(d + 14, side).pitch).toBeLessThan(-.06)
+    }
+  })
+
+  it('opposes the leading leg with the arms and lets the wrist follow later', () => {
+    expect(sample(30).arms).toBeCloseTo(1)
+    expect(sample(90).arms).toBeCloseTo(-1)
+    expect(sample(60).wrist).toBeGreaterThan(.4)
+    expect(sample(60).sway).toBeGreaterThan(0)
+    expect(sample(120).sway).toBeLessThan(0)
+  })
+
+  it('passes through each foot exchange without jumping between poses', () => {
+    for (let d = 30; d < 360; d += 60) {
+      const a = sample(d - .001)
+      const b = sample(d + .001)
+      for (const side of ['left', 'right'] as const) {
+        for (const key of ['upper', 'lower', 'lean', 'pitch'] as const) {
+          expect(a[side][key]).toBeCloseTo(b[side][key], 3)
+        }
+      }
+    }
+  })
+
+  it('keeps both knees unlocked during weight transfer on short and long routes', () => {
+    for (const total of [145, 160, 210, 245, 360, 440, 480]) {
+      for (let d = 0; d < total; d += 2) {
+        const pose = sample(d, total)
+        if (pose.weight < 1) continue
+        for (const foot of [pose.left, pose.right]) {
+          const bend = foot.lower + leg.shinRest - leg.thighRest
+          expect(bend).toBeGreaterThan(.1)
+          expect(bend).toBeLessThan(1)
+        }
+      }
+    }
   })
 
   it('starts and finishes at rest regardless of route length', () => {
@@ -44,7 +91,8 @@ describe('distance-driven walk', () => {
         for (const foot of [pose.left, pose.right]) {
           expect(foot.upper).toBeCloseTo(0)
           expect(foot.lower).toBeCloseTo(0)
-          expect(foot.foot).toBeCloseTo(0)
+          expect(foot.pitch).toBeCloseTo(0)
+          expect(foot.lean).toBeCloseTo(0)
         }
       }
     }

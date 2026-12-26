@@ -7,6 +7,8 @@ import { swing, type Swing } from '../shared/physics'
 import { stride, VIEW_SCALE, WALK_YAW, type Leg } from '../shared/stride'
 import { styleShushi } from './shushi'
 
+const IDENTITY = new THREE.Quaternion()
+const X_AXIS = new THREE.Vector3(1, 0, 0)
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'] as const
 const SLEEP_AFTER = 180 // itne second cursor na hile to so jaati hai
 
@@ -27,7 +29,10 @@ export class Avatar {
   private leg!: Leg
   private gaze = new THREE.Vector2()
   private attention = 0
-  private footPitch = { left: 0, right: 0 }
+  private hipInverse = new THREE.Quaternion()
+  private legRotation = new THREE.Euler()
+  private toeRotation = new THREE.Quaternion()
+  private lateral = 0
   private gesture: { name: GestureName; t: number } | null = null
   private idleIn = 10
   private still = 0
@@ -71,7 +76,8 @@ export class Avatar {
     this.leg = {
       thigh: Math.hypot(thigh.y, thigh.z), shin: Math.hypot(shin.y, shin.z),
       thighRest: Math.atan2(thigh.z, thigh.y), shinRest: Math.atan2(shin.z, shin.y),
-      ankleHeight: Math.max(0, ankle.y)
+      ankleHeight: Math.max(0, ankle.y),
+      socket: joint('leftUpperLeg').sub(joint('hips'))
     }
     this.pivot.position.y = this.hipHeight
     this.inner.position.y = -this.hipHeight
@@ -119,19 +125,24 @@ export class Avatar {
     const glance = idle ? this.gaze.x : 0
     const elevation = idle ? this.gaze.y : 0
     const tilt = idle ? this.attention : 0
-    // The shoulders counter the legs. Eyes lead, then neck, then torso.
+    // Lighter arm swing, elbow leading the wrist. Turn the face a little
+    // towards the viewer while the feet continue along the taskbar.
+    const beat = walk?.beat ?? 0
+    const wrist = walk?.wrist ?? 0
+    const peek = f.facing * (.24 * weight + .24 * (walk?.glance ?? 0))
+    const elbow = weight * .31
     return {
-      spine: [breath * .015 + weight * .045, gait * .064 + glance * .04, shift * .035 + (idle ? sway * .018 : 0)],
-      chest: [breath * .022 + tilt * .035, gait * .045 + glance * .034, -shift * .02],
-      neck: [-elevation * .13, glance * .19 - gait * .065, 0],
-      head: [talk * .04 - elevation * .06, glance * .085 - gait * .035,
-        idle ? Math.sin(t * .5) * .035 - tilt * .108 : -shift * .024],
-      leftUpperArm: [gait * .31, 0, -1.25 - breath * .02 - weight * .12],
-      rightUpperArm: [-gait * .31 - Math.abs(talk) * .18, 0, 1.25 + breath * .02 + weight * .12],
-      leftLowerArm: [0, -.08 - weight * .19 + gait * .13, -.08],
-      rightLowerArm: [0, .08 + weight * .19 + gait * .13 + Math.abs(talk) * .9, .08],
-      leftHand: [0, shift * .07, 0],
-      rightHand: [0, shift * .07, talk * .2],
+      spine: [breath * .015 + weight * .025, gait * .13 + glance * .04, -shift * .093 + (idle ? sway * .018 : 0)],
+      chest: [breath * .022 + tilt * .035 - weight * .04, gait * .075 - peek * .14 + glance * .034, shift * .012],
+      neck: [-elevation * .13 - weight * .035, glance * .19 - gait * .085 - peek * .52, shift * .042],
+      head: [talk * .04 - elevation * .06 + beat * .032, glance * .085 - gait * .02 - peek * .34,
+        idle ? Math.sin(t * .5) * .035 - tilt * .108 : shift * .039 - peek * .14],
+      leftUpperArm: [gait * .225 + weight * .063, 0, -1.25 - breath * .02 - weight * .077 + wrist * .043],
+      rightUpperArm: [-gait * .225 + weight * .063 - Math.abs(talk) * .18, 0, 1.25 + breath * .02 + weight * .077 + wrist * .043],
+      leftLowerArm: [0, -.08 - elbow + wrist * .105, -.08 - weight * .072],
+      rightLowerArm: [0, .08 + elbow + wrist * .105 + Math.abs(talk) * .9, .08 + weight * .072],
+      leftHand: [-weight * .17, wrist * .12, weight * .14 + shift * .086],
+      rightHand: [-weight * .17, wrist * .12, talk * .2 - weight * .14 + shift * .086],
       leftUpperLeg: [walk?.left.upper ?? 0, 0, idle ? -sway * .015 : 0],
       rightUpperLeg: [walk?.right.upper ?? 0, 0, idle ? -sway * .015 : 0],
       leftLowerLeg: [walk?.left.lower ?? 0, 0, 0],
@@ -140,11 +151,11 @@ export class Avatar {
   }
 
   /** ungliyan: mutthi, V sign ya dheeli */
-  private fingers(side: 'left' | 'right', shape: Hand | undefined, ease: number) {
+  private fingers(side: 'left' | 'right', shape: Hand | undefined, ease: number, walking: number) {
     const dir = (side === 'left' ? -1 : 1) * this.sign
     FINGERS.forEach((finger, i) => {
       const open = shape === 'peace' && (finger === 'Index' || finger === 'Middle')
-      const target = !shape ? 0.18 : open ? 0 : finger === 'Thumb' ? 0.6 : 1.45
+      const target = !shape ? .18 + walking * (.06 + i * .038) : open ? 0 : finger === 'Thumb' ? 0.6 : 1.45
       const now = (this.curl[side][i] += (target - this.curl[side][i]) * ease)
       const joints = finger === 'Thumb' ? ['Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal']
       for (const joint of joints) {
@@ -201,7 +212,8 @@ export class Avatar {
     const near = Math.hypot(nx * viewW, ny * viewH) < viewW * .4
     this.attention += ((near ? 1 : 0) - this.attention) * (1 - Math.exp(-dt * 6))
     const follow = 1 - Math.exp(-dt * 23)
-    this.gaze.x += ((walk ? 0 : 1.35 * Math.tanh(nx)) - this.gaze.x) * follow
+    const eyes = walk ? -f.facing * (.29 * walk.weight + .4 * walk.glance) : 1.35 * Math.tanh(nx)
+    this.gaze.x += (eyes - this.gaze.x) * follow
     this.gaze.y += ((walk ? 0 : Math.tanh(ny * 1.6)) - this.gaze.y) * follow
     const base = this.base(f, walk)
     const ease = 1 - Math.exp(-dt * 14) // har bone narmi se target tak
@@ -221,14 +233,25 @@ export class Avatar {
       this.vrm.humanoid.getNormalizedBoneNode(name)?.rotation.set(now.x * this.sign, now.y, now.z * this.sign)
     }
 
+    // Cancel pelvic rotation at the thighs so the planted shoe stays flat.
+    const hips = this.vrm.humanoid.getNormalizedBoneNode('hips')!
+    if (walk) {
+      hips.rotation.set(0, walk.yaw, walk.roll * this.sign, 'YXZ')
+      this.hipInverse.copy(hips.quaternion).invert()
+    } else hips.quaternion.slerp(IDENTITY, ease)
     for (const side of ['left', 'right'] as const) {
-      const pitch = walk ? walk[side].foot : this.footPitch[side] * (1 - ease)
-      this.footPitch[side] = pitch
-      this.vrm.humanoid.getNormalizedBoneNode(`${side}Foot`)?.rotation.set(pitch * this.sign, 0, 0)
+      const foot = this.vrm.humanoid.getNormalizedBoneNode(`${side}Foot`)!
+      if (walk) {
+        const { upper, lower, lean, pitch } = walk[side]
+        const thigh = this.vrm.humanoid.getNormalizedBoneNode(`${side}UpperLeg`)!
+        thigh.quaternion.setFromEuler(this.legRotation.set(upper * this.sign, 0, lean * this.sign, 'ZXY'))
+          .premultiply(this.hipInverse)
+        this.toeRotation.setFromAxisAngle(X_AXIS, pitch * this.sign)
+        foot.quaternion.setFromEuler(this.legRotation.set((upper + lower) * this.sign, 0, lean * this.sign, 'ZXY'))
+          .invert().multiply(this.toeRotation)
+      } else foot.quaternion.slerp(IDENTITY, ease)
+      this.fingers(side, pose?.[side], ease, walk?.weight ?? 0)
     }
-
-    this.fingers('left', pose?.left, ease)
-    this.fingers('right', pose?.right, ease)
 
     // chalte waqt us taraf mudo
     const turn = 1 - Math.exp(-dt * 18)
@@ -237,17 +260,18 @@ export class Avatar {
     this.root.rotation.y = this.yaw + (pose?.turn ?? 0)
     this.lift = walk ? -walk.drop : this.lift + ((pose?.lift ?? 0) * w - this.lift) * ease
     this.root.position.y = this.lift
-    this.inner.position.x = (walk?.shift ?? 0) * this.height * .012
+    this.lateral = walk ? walk.sway : this.lateral * (1 - ease)
+    this.inner.position.x = this.lateral
 
     // During a walk look along the route, not at the camera over one shoulder.
-    this.look.position.set(this.gaze.x + 1.5 * Math.sin(this.yaw),
-      this.height * .89 + this.gaze.y, 1.5 * Math.cos(this.yaw))
+    this.look.position.set(1.5 * Math.sin(this.yaw) + this.gaze.x * Math.cos(this.yaw),
+      this.height * .89 + this.gaze.y, 1.5 * Math.cos(this.yaw) - this.gaze.x * Math.sin(this.yaw))
     this.look.updateMatrixWorld()
 
     this.blinkIn -= dt
     if (this.blinkIn < -0.15) this.blinkIn = 2 + Math.random() * 4
     const blink = this.blinkIn < 0 ? Math.sin(-this.blinkIn * Math.PI / .15) : 0
-    const smile = !g && f.mode === 'idle' && this.mouth === null ? this.attention * .16 : 0
+    const smile = walk ? walk.weight * .13 : !g && f.mode === 'idle' && this.mouth === null ? this.attention * .16 : 0
     const face: Record<Face, number> = { happy: smile, relaxed: 0, sad: 0, surprised: 0, angry: 0, blink }
     for (const [k, v] of Object.entries(pose?.face ?? {}) as [Face, number][]) face[k] = Math.max(face[k], v * w)
     if (f.mode === 'drag') {
@@ -260,7 +284,7 @@ export class Avatar {
     for (const [k, v] of Object.entries(face)) manager?.setValue(k, v)
     manager?.setValue('aa', this.mouth ?? 0)
 
-    this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag')
+    this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag', walk?.beat, walk?.wrist)
     this.vrm.update(dt)
   }
 }

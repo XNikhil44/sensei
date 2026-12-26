@@ -119,10 +119,17 @@ export function styleShushi(vrm: VRM) {
   skull.scale.multiplyScalar(1.2)
   const left = catEar(head, -1)
   const right = catEar(head, 1)
-  const clip = ornament(head, heartShape(), pink, .092, 1.523, .069)
+  // Back the hairpins with clasps so an oblique view cannot see a gap.
+  const clasp = new THREE.SphereGeometry(.011, 10, 6)
+  for (const side of [-1, 1]) {
+    const mount = ornament(head, clasp, plum, side * .076, side > 0 ? 1.523 : 1.516, .057)
+    mount.scale.set(1, .75, 1.9)
+    mount.rotation.y = side * .65
+  }
+  const clip = ornament(head, heartShape(), pink, .087, 1.523, .068)
   clip.rotation.set(-.2, .58, -.28)
   const star = starShape()
-  const pin = ornament(head, star, gold, -.092, 1.516, .074)
+  const pin = ornament(head, star, gold, -.087, 1.516, .072)
   pin.rotation.set(-.15, -.56, .25)
   pin.scale.setScalar(.8)
   // Small accents sit beside the face, leaving space above for dialogue.
@@ -135,7 +142,7 @@ export function styleShushi(vrm: VRM) {
   let energy = 0
   let hearts = false
 
-  return (t: number, dt: number, gesture: string | undefined, held: boolean) => {
+  return (t: number, dt: number, gesture: string | undefined, held: boolean, beat = 0, wrist = 0) => {
     const warm = /^(shy|heart|giggle|kiss|blush|nyan|wink)$/.test(gesture ?? '')
     const sleepy = /sleep|nap|yawn/i.test(gesture ?? '')
     const excited = /^(nyan|dance|cheer|wave|peace)$/.test(gesture ?? '')
@@ -144,8 +151,8 @@ export function styleShushi(vrm: VRM) {
     const annoyed = gesture === 'pout' || gesture === 'stomp'
     const tilt = sleepy ? .88 : held || annoyed ? .56 : warm ? .32 : .04
     const twitch = excited ? .19 * Math.sin(10 * t) : .18 * Math.pow(Math.max(0, Math.cos(1.6 * t)), 18)
-    left.rotation.z += (tilt + twitch - left.rotation.z) * ease
-    right.rotation.z += (-tilt - twitch * .55 - right.rotation.z) * ease
+    left.rotation.z += (tilt + twitch + beat * .09 - left.rotation.z) * ease
+    right.rotation.z += (-tilt - twitch * .55 - beat * .078 - right.rotation.z) * ease
     clip.scale.setScalar(1 + (blush.value - .22) * (.45 + .16 * Math.sin(9 * t)))
     energy += ((warm || excited ? 1 : 0) - energy) * ease
     if (warm || excited) hearts = warm
@@ -159,6 +166,7 @@ export function styleShushi(vrm: VRM) {
       icon.rotation.z = side * (.3 - phase * .66)
       icon.scale.setScalar(size)
     }
-    bow.rotation.z = Math.sin(t * (excited ? 10 : 2)) * (excited ? .13 : .035)
+    bow.rotation.x = .08 * beat
+    bow.rotation.z = wrist * .095 + Math.sin(t * (excited ? 10 : 2)) * (excited ? .13 : .035)
   }
 }

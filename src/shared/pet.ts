@@ -22,8 +22,8 @@ export interface Area {
   floorY: number
 }
 
-export const WALK_SPEED = 132
-const ACCELERATION = 420
+export const WALK_SPEED = 112
+const ACCELERATION = 335
 const TURN_TIME = .25
 export const GRAVITY = 1800
 const BOUNCE = 0.3
