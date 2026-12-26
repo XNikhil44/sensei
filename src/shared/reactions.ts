@@ -12,9 +12,9 @@ export const REACTIONS: Record<Event, { lines: string[]; gestures: GestureName[]
     'Hmph. Ab theek hai.', 'Zameen! Meri pyaari zameen!', 'Agli baar pooch kar uthana.', 'Bach gayi... thank you.'] },
   hardLand: { gestures: ['dizzy'], lines: [
     'Aaoo! Itni zor se kaun phenkta hai?', 'Sab kuch gol gol ghoom raha hai...', 'Ouch! Main gussa hoon!'] },
-  headPat: { gestures: ['shy', 'nyan', 'heart'], lines: [
+  headPat: { gestures: ['shy', 'nyan', 'heart', 'blush'], lines: [
     'Ehehe... aur karo na.', 'Nyaa~ accha lagta hai.', 'T-tumhare liye nahi sharma rahi!', 'Headpat! Aaj ka din ban gaya.'] },
-  poke: { gestures: ['giggle', 'wave', 'peace', 'twirl'], lines: [
+  poke: { gestures: ['giggle', 'wave', 'peace', 'twirl', 'wink', 'chu'], lines: [
     'Hehe, gudgudi hoti hai!', 'Haan? Bulaya?', 'Peace!', 'Dekho, gol gol!', 'Padhai ho rahi hai na?'] },
   annoyed: { gestures: ['stomp', 'pout'], lines: [
     'Bas bhi karo!', 'Ungli mat karo, warna baat nahi karungi!', 'Hmph! Main naraaz hoon.'] },

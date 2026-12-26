@@ -8,11 +8,12 @@ import type { Frame, Result } from '../shared/ipc'
 import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '../shared/companion'
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
 import { gestureFor, GESTURES, parseGesture, type GestureName } from '../shared/gestures'
+import { pickIdle } from '../shared/gestures'
 import { DEFAULT_STYLE, DEFAULT_VOICE, streamSpeech, VOICES } from '../shared/voice'
 import { pokeEvent, react, type Event } from '../shared/reactions'
 import { askAboutScreen, askGemini, transcribe, DEFAULT_MODEL, MAX_TURNS, type Turn } from '../shared/brain'
 
-const W = 260
+const W = 420 // letne ke liye chaudi; khali jagah click-through hai
 const H = 420
 
 let win: BrowserWindow
@@ -83,9 +84,48 @@ function hold(seconds: number) {
 
 let pendingGesture: GestureName | null = null
 function gesture(name: GestureName) {
-  hold(Number.isFinite(GESTURES[name].seconds) ? GESTURES[name].seconds + 0.5 : 600)
+  const { seconds } = GESTURES[name]
+  hold(Number.isFinite(seconds) ? seconds + 0.5 : 3600)
+  doing = { name, age: 0, auto: false }
   // Send the idle frame first, otherwise a tap mid-stride cancels its own gesture.
   if (pet.mode === 'idle') pendingGesture = name
+}
+
+// --- Apni zindagi: kab kya kare ---
+let doing: { name: GestureName; age: number; auto: boolean } | null = null
+let seat = 0 // taskbar par baithte waqt window kitni neeche
+let hipY = H * 0.55
+let nextIdle = 8
+let still = 0
+let lastCursor = ''
+
+function life(dt: number, cursor: { x: number; y: number }) {
+  const at = `${cursor.x},${cursor.y}`
+  still = at === lastCursor ? still + dt : 0
+  lastCursor = at
+
+  if (doing) {
+    doing.age += dt
+    const hovering = cursor.x > pet.x && cursor.x < pet.x + W && cursor.y > pet.y && cursor.y < pet.y + H
+    // apne aap soyi ho to mouse hilte hi jaage; kehne par soyi ho to paas aane par
+    const wake = doing.name === 'sleep' && doing.age > 3 && still === 0 && (doing.auto || hovering)
+    if (wake) {
+      pet = { ...pet, timer: 3 }
+      gesture('stretch')
+    } else if (doing.age > GESTURES[doing.name].seconds || pet.mode !== 'idle') doing = null
+  } else if (pet.mode === 'idle' && !grab) {
+    if (still > 180) {
+      gesture('sleep')
+      doing!.auto = true
+    } else if ((nextIdle -= dt) < 0) {
+      nextIdle = 8 + Math.random() * 14
+      gesture(pickIdle())
+    }
+  }
+
+  // perch: hip taskbar ke upari kinare par, pair neeche latakte hain
+  const target = doing?.name === 'perch' && pet.mode === 'idle' && !grab ? H - hipY : 0
+  seat += (target - seat) * (1 - Math.exp(-dt * 7))
 }
 
 let speakTurn = 0
@@ -370,8 +410,9 @@ function loop() {
         }
       }
     }
+    life(dt, cursor)
     const x = Math.round(pet.x)
-    const y = Math.round(pet.y)
+    const y = Math.round(pet.y + seat)
     win.setBounds({ x, y, width: W, height: H })
     const frame: Frame = { mode: pet.mode, facing: pet.facing, cursorX: cursor.x - x, cursorY: cursor.y - y, x, y, vx: pet.vx, vy: pet.vy }
     if (pet.mode === 'walk') {
@@ -387,11 +428,17 @@ ipcMain.handle('model:load', () => readFileSync(modelPath()))
 ipcMain.on('window:click-through', (_e, on: boolean) => win.setIgnoreMouseEvents(on, { forward: true }))
 ipcMain.on('drag:start', (_e, hipY: unknown) => {
   const c = screen.getCursorScreenPoint()
+  pet = { ...pet, y: pet.y + seat }
+  seat = 0
+  doing = null
   const toY = typeof hipY === 'number' && hipY > 0 && hipY < H ? hipY : H / 2
   grab = { dx: c.x - pet.x, dy: c.y - pet.y, toX: W / 2, toY }
   pet = { ...pet, mode: 'drag', facing: 0, vx: 0, vy: 0 }
   impact = 0
   reaction('pickup')
+})
+ipcMain.on('pet:metrics', (_e, y: unknown) => {
+  if (typeof y === 'number' && y > 0 && y < H) hipY = y
 })
 ipcMain.on('pet:poke', (_e, part: unknown) => {
   hold(5)

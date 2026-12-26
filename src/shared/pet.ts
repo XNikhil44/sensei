@@ -43,7 +43,7 @@ export function release(p: Pet): Pet {
 }
 
 const rest = (p: Pet, rand: () => number): Pet => ({
-  ...p, mode: 'idle', facing: 0, vx: 0, vy: 0, timer: 22 + rand() * 26
+  ...p, mode: 'idle', facing: 0, vx: 0, vy: 0, timer: 25 + rand() * 45
 })
 
 function startWalk(p: Pet, targetX: number): Pet {

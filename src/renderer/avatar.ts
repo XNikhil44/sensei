@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { VRM, VRMLoaderPlugin, VRMUtils, type VRMHumanBoneName } from '@pixiv/three-vrm'
 import type { Frame } from '../shared/ipc'
-import { GESTURES, IDLE_GESTURES, weight, type Bone, type Face, type GestureName, type Hand, type Pose, type V3 } from '../shared/gestures'
+import { GESTURES, weight, type Bone, type Effect, type Face, type GestureName, type Hand, type Pose, type V3 } from '../shared/gestures'
 import { swing, type Swing } from '../shared/physics'
 import { stride, VIEW_SCALE, WALK_YAW, type Leg } from '../shared/stride'
 import { styleShushi } from './shushi'
@@ -10,7 +10,6 @@ import { styleShushi } from './shushi'
 const IDENTITY = new THREE.Quaternion()
 const X_AXIS = new THREE.Vector3(1, 0, 0)
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'] as const
-const SLEEP_AFTER = 180 // itne second cursor na hile to so jaati hai
 
 /** VRM model + saari procedural animation. */
 export class Avatar {
@@ -20,6 +19,8 @@ export class Avatar {
   mouth: number | null = null
   private vrm!: VRM
   private outfit: ReturnType<typeof styleShushi>
+  /** sample outfit gaalon ko khud rangta hai */
+  get paintsBlush() { return !!this.outfit }
   /** VRM 0.x aur 1.0 mein bone axes ulte hote hain */
   private sign = 1
   private time = 0
@@ -36,10 +37,11 @@ export class Avatar {
   private toeRotation = new THREE.Quaternion()
   private lateral = 0
   private gesture: { name: GestureName; t: number } | null = null
-  private idleIn = 10
-  private still = 0
-  private cursor = ''
   private lastMode: Frame['mode'] = 'idle'
+  private roll = 0
+  /** sar ke upar effect aur gaalon ki laali, main.ts padhta hai */
+  fx: Effect | null = null
+  blush = 0
   private current = new Map<Bone, THREE.Euler>()
   private lift = 0
   private look = new THREE.Object3D()
@@ -92,7 +94,14 @@ export class Avatar {
 
   play(name: GestureName) {
     this.gesture = { name, t: 0 }
-    this.still = 0
+  }
+
+  /** sar ki jagah aur jhukav (screen par effects ke liye) */
+  head(out: THREE.Vector3): { tilt: number; facing: number } {
+    const node = this.vrm.humanoid.getRawBoneNode('head')!
+    node.getWorldPosition(out)
+    const neck = this.vrm.humanoid.getRawBoneNode('neck')!.getWorldPosition(new THREE.Vector3())
+    return { tilt: Math.atan2(-(out.x - neck.x), out.y - neck.y), facing: this.root.rotation.y }
   }
 
   /** Base pose: saans, chalna, latakna */
@@ -118,7 +127,8 @@ export class Avatar {
         leftLowerArm: [0, -0.5, -0.1 + flail], rightLowerArm: [0, 0.5, 0.1 + flail],
         leftHand: [0, 0, -0.2], rightHand: [0, 0, 0.2],
         leftUpperLeg: [-0.3 + kick - air * 0.3, 0, hang * 0.5 + 0.04], rightUpperLeg: [-0.3 - kick - air * 0.3, 0, hang * 0.5 - 0.04],
-        leftLowerLeg: [0.6 + Math.max(0, -kick), 0, 0], rightLowerLeg: [0.6 + Math.max(0, kick), 0, 0]
+        leftLowerLeg: [0.6 + Math.max(0, -kick), 0, 0], rightLowerLeg: [0.6 + Math.max(0, kick), 0, 0],
+      hips: [0, 0, 0], leftFoot: [0.4, 0, 0], rightFoot: [0.4, 0, 0]
       }
     }
 
@@ -153,7 +163,9 @@ export class Avatar {
       leftUpperLeg: [walk?.left.upper ?? 0, 0, idle ? -sway * .015 : 0],
       rightUpperLeg: [walk?.right.upper ?? 0, 0, idle ? -sway * .015 : 0],
       leftLowerLeg: [walk?.left.lower ?? 0, 0, 0],
-      rightLowerLeg: [walk?.right.lower ?? 0, 0, 0]
+      rightLowerLeg: [walk?.right.lower ?? 0, 0, 0],
+      hips: [0, 0, idle ? sway * .025 : 0], // ek pair par wazan
+      leftFoot: [0, 0, 0], rightFoot: [0, 0, 0]
     }
   }
 
@@ -174,42 +186,30 @@ export class Avatar {
     })
   }
 
-  private schedule(dt: number, f: Frame) {
-    const cursor = `${Math.round(f.cursorX + f.x)},${Math.round(f.cursorY + f.y)}`
-    this.still = cursor === this.cursor && f.mode !== 'drag' && this.mouth === null ? this.still + dt : 0
-    this.cursor = cursor
+  /** chaal ke baad isi pose se narmi se aage blend karo */
+  private remember(name: Bone, node: THREE.Object3D) {
+    const { x, y, z } = node.rotation
+    this.current.get(name)?.set(x * this.sign, y, z * this.sign)
+  }
 
+  private track(dt: number, f: Frame) {
     if (this.lastMode === 'fall' && f.mode === 'idle') this.play('land')
     this.lastMode = f.mode
     this.held = f.mode === 'drag' ? this.held + dt : 0
     if (f.mode !== 'idle' && this.gesture) this.gesture = null
-
-    if (this.gesture) {
-      this.gesture.t += dt
-      const over = this.gesture.t >= GESTURES[this.gesture.name].seconds
-      // cursor hilte hi jaag jao
-      if (over || (this.gesture.name === 'sleep' && this.gesture.t > 1 && this.still === 0)) this.gesture = null
-    } else if (f.mode === 'idle' && this.mouth === null) {
-      if (this.still > SLEEP_AFTER) this.gesture = { name: 'sleep', t: 0 }
-      else if ((this.idleIn -= dt) < 0) {
-        this.idleIn = 12 + Math.random() * 15
-        // A spontaneous pose isn't user activity and shouldn't postpone sleep.
-        this.gesture = { name: IDLE_GESTURES[Math.floor(Math.random() * IDLE_GESTURES.length)], t: 0 }
-      }
-    }
+    if (this.gesture && (this.gesture.t += dt) >= GESTURES[this.gesture.name].seconds) this.gesture = null
   }
 
   update(dt: number, f: Frame, viewW: number, viewH: number) {
     this.time += dt
-    this.schedule(dt, f)
+    this.track(dt, f)
 
     // latakte waqt window ke jhatkon se pendulum
     const ax = dt > 0 ? (f.vx - this.lastVx) / dt : 0
     this.lastVx = f.vx
     if (f.mode === 'drag' || f.mode === 'fall') this.pendulum = swing(this.pendulum, f.mode === 'drag' ? ax : 0, dt)
     else this.pendulum = { angle: this.pendulum.angle * Math.exp(-dt * 12), speed: 0 }
-    this.pivot.rotation.z = this.pendulum.angle
-
+    
     const g = this.gesture
     const pose: Pose | null = g ? GESTURES[g.name].pose(g.t) : null
     const w = g ? weight(g.t, GESTURES[g.name].seconds) : 0
@@ -251,7 +251,8 @@ export class Avatar {
     if (walk) {
       hips.rotation.set(0, walk.yaw, walk.roll * this.sign, 'YXZ')
       this.hipInverse.copy(hips.quaternion).invert()
-    } else hips.quaternion.slerp(IDENTITY, ease)
+      this.remember('hips', hips)
+    }
     for (const side of ['left', 'right'] as const) {
       const foot = this.vrm.humanoid.getNormalizedBoneNode(`${side}Foot`)!
       if (walk) {
@@ -262,7 +263,8 @@ export class Avatar {
         this.toeRotation.setFromAxisAngle(X_AXIS, pitch * this.sign)
         foot.quaternion.setFromEuler(this.legRotation.set((upper + lower) * this.sign, 0, lean * this.sign, 'ZXY'))
           .invert().multiply(this.toeRotation)
-      } else foot.quaternion.slerp(IDENTITY, ease)
+        this.remember(`${side}Foot`, foot)
+      }
       this.fingers(side, pose?.[side], ease, this.shy)
     }
 
@@ -271,10 +273,15 @@ export class Avatar {
     this.turnTarget += (f.facing * WALK_YAW - this.turnTarget) * turn
     this.yaw += (this.turnTarget - this.yaw) * turn
     this.root.rotation.y = this.yaw + (pose?.turn ?? 0)
-    this.lift = walk ? -walk.drop : this.lift + ((pose?.lift ?? 0) * w - this.lift) * ease
+    const sit = (pose?.drop ?? 0) * -(this.hipHeight - 0.32)
+    this.lift = walk ? -walk.drop : this.lift + (((pose?.lift ?? 0) + sit) * w - this.lift) * ease
     this.root.position.y = this.lift
     this.lateral = walk ? walk.sway : this.lateral * (1 - ease)
     this.inner.position.x = this.lateral
+    this.roll += ((pose?.roll ?? 0) * w - this.roll) * (1 - Math.exp(-dt * 6))
+    this.pivot.rotation.z = this.pendulum.angle + this.roll
+    this.fx = pose?.fx && w > 0.5 ? pose.fx : null
+    this.blush += ((pose?.blush ?? 0) * w - this.blush) * ease
 
     // During a walk look along the route, not at the camera over one shoulder.
     this.look.position.set(1.5 * Math.sin(this.yaw) + this.gaze.x * Math.cos(this.yaw),
@@ -285,19 +292,19 @@ export class Avatar {
     if (this.blinkIn < -0.15) this.blinkIn = 2 + Math.random() * 4
     const blink = this.blinkIn < 0 ? Math.sin(-this.blinkIn * Math.PI / .15) : 0
     const smile = walk ? this.shy * .08 + walk.glance * .08 + walk.bashful * .24 : !g && f.mode === 'idle' && this.mouth === null ? this.attention * .16 : 0
-    const face: Record<Face, number> = { happy: smile, relaxed: 0, sad: 0, surprised: 0, angry: 0, blink }
+    const face: Record<Face, number> = { happy: smile, relaxed: 0, sad: 0, surprised: 0, angry: 0, blinkLeft: 0, blink }
     for (const [k, v] of Object.entries(pose?.face ?? {}) as [Face, number][]) face[k] = Math.max(face[k], v * w)
     if (f.mode === 'drag') {
       // pehle chaunkti hai, phir pyaara sa gussa
       if (this.held < 0.5) face.surprised = 1
       else face.angry = 1
     } else if (f.mode === 'fall') face.surprised = 1
-    if (face.happy > 0.5) face.blink = 0 // happy expression aankhein khud band karta hai
+    if (face.happy > 0.5 || face.blinkLeft > 0.5) face.blink = 0 // happy expression aankhein khud band karta hai
     const manager = this.vrm.expressionManager
     for (const [k, v] of Object.entries(face)) manager?.setValue(k, v)
     manager?.setValue('aa', this.mouth ?? 0)
 
-    this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag', walk?.beat, walk?.wrist, .32 * this.shy + .58 * (walk?.bashful ?? 0))
+    this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag', walk?.beat, walk?.wrist, Math.max(this.blush, .32 * this.shy + .58 * (walk?.bashful ?? 0)))
     this.vrm.update(dt)
   }
 }

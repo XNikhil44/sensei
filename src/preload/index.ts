@@ -9,6 +9,7 @@ const bridge: Bridge = {
   setClickThrough: (on) => ipcRenderer.send('window:click-through', on),
   dragStart: (hipY) => ipcRenderer.send('drag:start', hipY),
   poke: (part) => ipcRenderer.send('pet:poke', part),
+  metrics: (hipY) => ipcRenderer.send('pet:metrics', hipY),
   onBubble: (cb) => { ipcRenderer.on('pet:bubble', (_e, text: string) => cb(text)) },
   dragEnd: () => ipcRenderer.send('drag:end'),
   openChat: () => ipcRenderer.send('chat:open'),

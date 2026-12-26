@@ -143,9 +143,9 @@ export function styleShushi(vrm: VRM) {
   let hearts = false
 
   return (t: number, dt: number, gesture: string | undefined, held: boolean, beat = 0, wrist = 0, shy = 0) => {
-    const warm = /^(shy|heart|giggle|kiss|blush|nyan|wink)$/.test(gesture ?? '')
+    const warm = /^(shy|heart|giggle|chu|blush|nyan|wink)$/.test(gesture ?? '')
     const sleepy = /sleep|nap|yawn/i.test(gesture ?? '')
-    const excited = /^(nyan|dance|cheer|wave|peace)$/.test(gesture ?? '')
+    const excited = /^(nyan|dance|idol|cheer|wave|peace)$/.test(gesture ?? '')
     const ease = 1 - Math.exp(-dt * 10)
     blush.value += ((warm ? .82 : held ? .55 : .22 + shy * .59) - blush.value) * ease
     const annoyed = gesture === 'pout' || gesture === 'stomp'

@@ -28,6 +28,8 @@ export interface Bridge {
   /** hipY = window mein hip kitne pixel neeche hai */
   dragStart(hipY: number): void
   poke(part: 'head' | 'body'): void
+  /** khade hue hip window mein kitne pixel neeche hai */
+  metrics(hipY: number): void
   onBubble(cb: (text: string) => void): void
   dragEnd(): void
   openChat(): void
