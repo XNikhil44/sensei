@@ -312,14 +312,20 @@ export class Avatar {
 
     this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag', walk?.beat, walk?.wrist, Math.max(this.blush, .32 * this.shy + .58 * (walk?.bashful ?? 0)))
     this.vrm.update(dt)
-    if (pose?.drop) this.ground(w * ease)
+    if (pose?.drop) {
+      const floor = f.dip * (this.height * VIEW_SCALE) / viewH // taskbar ka upari kinara
+      this.ground(w * ease, floor, !!pose.seat && f.dip > 20)
+    }
   }
 
-  /** body ka sabse neecha hissa taskbar (y = 0) par lao, kisi bhi model mein */
-  private ground(k: number) {
+  /**
+   * Body ko taskbar ke kinare (floor) par tikao, kisi bhi model mein.
+   * seat: sirf kamar tike aur pair neeche latkein; warna sabse neecha hissa.
+   */
+  private ground(k: number, floor: number, seat: boolean) {
     this.root.updateMatrixWorld(true)
-    const radius: [VRMHumanBoneName, number][] = [
-      ['head', 0.19], ['chest', 0.12], ['hips', 0.11],
+    const radius: [VRMHumanBoneName, number][] = seat ? [['hips', 0.1]] : [
+      ['head', floor > 0 ? 0.11 : 0.19], ['chest', 0.12], ['hips', 0.11],
       ['leftLowerLeg', 0.05], ['rightLowerLeg', 0.05], ['leftHand', 0.02], ['rightHand', 0.02],
       ['leftFoot', this.leg.ankleHeight], ['rightFoot', this.leg.ankleHeight], ['leftToes', 0.015], ['rightToes', 0.015]
     ]
@@ -328,7 +334,7 @@ export class Avatar {
       const node = this.vrm.humanoid.getRawBoneNode(name)
       if (node) low = Math.min(low, node.getWorldPosition(this.point).y - r)
     }
-    this.lift -= low * k
+    this.lift -= (low - floor) * k
     this.root.position.y = this.lift
   }
 }

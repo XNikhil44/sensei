@@ -22,7 +22,7 @@ scene.add(sun)
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20)
 const avatar = new Avatar()
-let frame: Frame = { mode: 'idle', facing: 0, cursorX: 0, cursorY: 0, x: 0, y: 0, vx: 0, vy: 0 }
+let frame: Frame = { mode: 'idle', facing: 0, dip: 0, cursorX: 0, cursorY: 0, x: 0, y: 0, vx: 0, vy: 0 }
 window.sensei.onFrame((f) => { frame = f })
 const speech = new Speech()
 const effects = new Effects()

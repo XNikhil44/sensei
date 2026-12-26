@@ -92,6 +92,12 @@ function gesture(name: GestureName) {
 }
 
 // --- Apni zindagi: kab kya kare ---
+/** window itni neeche khisakti hai taaki wo taskbar ke kinare par tik sake */
+let seat = 0
+function taskbarHeight(): number {
+  const { bounds, workArea } = screen.getDisplayNearestPoint({ x: Math.round(pet.x) + W / 2, y: Math.round(pet.y) + H / 2 })
+  return Math.max(0, bounds.y + bounds.height - (workArea.y + workArea.height))
+}
 let doing: { name: GestureName; age: number; auto: boolean } | null = null
 let nextIdle = 8
 let still = 0
@@ -120,6 +126,9 @@ function life(dt: number, cursor: { x: number; y: number }) {
       gesture(pickIdle())
     }
   }
+
+  const sitting = !!doing && pet.mode === 'idle' && !grab && !!GESTURES[doing.name].pose(0).drop
+  seat += ((sitting ? taskbarHeight() : 0) - seat) * (1 - Math.exp(-dt * 8))
 }
 
 let speakTurn = 0
@@ -406,9 +415,9 @@ function loop() {
     }
     life(dt, cursor)
     const x = Math.round(pet.x)
-    const y = Math.round(pet.y)
+    const y = Math.round(pet.y + seat)
     win.setBounds({ x, y, width: W, height: H })
-    const frame: Frame = { mode: pet.mode, facing: pet.facing, cursorX: cursor.x - x, cursorY: cursor.y - y, x, y, vx: pet.vx, vy: pet.vy }
+    const frame: Frame = { mode: pet.mode, facing: pet.facing, dip: Math.round(seat), cursorX: cursor.x - x, cursorY: cursor.y - y, x, y, vx: pet.vx, vy: pet.vy }
     if (pet.mode === 'walk') {
       frame.travel = { distance: Math.abs(pet.x - pet.startX), total: Math.abs(pet.targetX - pet.startX) }
     }
@@ -423,6 +432,8 @@ ipcMain.on('window:click-through', (_e, on: boolean) => win.setIgnoreMouseEvents
 ipcMain.on('drag:start', (_e, hipY: unknown) => {
   const c = screen.getCursorScreenPoint()
   doing = null
+  pet = { ...pet, y: pet.y + seat }
+  seat = 0
   const toY = typeof hipY === 'number' && hipY > 0 && hipY < H ? hipY : H / 2
   grab = { dx: c.x - pet.x, dy: c.y - pet.y, toX: W / 2, toY }
   pet = { ...pet, mode: 'drag', facing: 0, vx: 0, vy: 0 }

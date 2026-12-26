@@ -18,6 +18,8 @@ export interface Pose {
   turn?: number
   /** 1 = baithna/letna: body zameen par tiki rahe */
   drop?: number
+  /** sirf kamar taskbar par tike, pair neeche latkein */
+  seat?: boolean
   /** poora body tedha (letna), radians */
   roll?: number
   /** gaal laal, 0..1 */
@@ -139,14 +141,14 @@ const ALL = {
   perch: { seconds: 30, pose: (t) => {
     const a = max(0, sin(t * 3)), b = max(0, -sin(t * 3))
     return { bones: {
-      leftUpperLeg: [-2.05 - a * 0.1, 0, 0.03], rightUpperLeg: [-1.95 - b * 0.1, 0, -0.03],
-      leftLowerLeg: [1.75 - a * 0.85, 0, 0], rightLowerLeg: [1.55 - b * 0.85, 0, 0],
-      leftFoot: [0.25 - a * 0.4, 0, 0], rightFoot: [0.25 - b * 0.4, 0, 0],
+      leftUpperLeg: [-1.72, 0, 0.03], rightUpperLeg: [-1.66, 0, -0.03],
+      leftLowerLeg: [0.9 - a * 0.45, 0, 0], rightLowerLeg: [0.85 - b * 0.45, 0, 0],
+      leftFoot: [0.3 - a * 0.3, 0, 0], rightFoot: [0.3 - b * 0.3, 0, 0],
       leftUpperArm: [0.6, 0, -1.2], rightUpperArm: [0.6, 0, 1.2], leftLowerArm: [0, 0.1, -0.05], rightLowerArm: [0, -0.1, 0.05],
       leftHand: [0, 0, -0.5], rightHand: [0, 0, 0.5],
       spine: [-0.14, 0, sin(t * 1.5) * 0.04], chest: [-0.05, 0, 0],
       head: [0.1, -0.5 + sin(t * 0.5) * 0.15, sin(t * 1.5) * 0.12] },
-      drop: 1, turn: 1.0, face: { happy: t % 9 > 6 ? 0.9 : 0, relaxed: 0.5 }, fx: t % 9 > 6 ? 'notes' : undefined }
+      drop: 1, seat: true, turn: 1.0, face: { happy: t % 9 > 6 ? 0.9 : 0, relaxed: 0.5 }, fx: t % 9 > 6 ? 'notes' : undefined }
   } },
   // ghutnon par baithna (seiza), haath god mein
   floorSit: { seconds: 25, pose: (t) => ({
@@ -160,7 +162,7 @@ const ALL = {
   sideSit: { seconds: 25, pose: (t) => ({
     bones: {
       leftUpperLeg: [-1.55, 0.5, 0], rightUpperLeg: [-1.3, 0.5, 0.05],
-      leftLowerLeg: [2.3, 0, 0], rightLowerLeg: [2.5, 0, 0], leftFoot: [0.7, 0, 0], rightFoot: [0.7, 0, 0],
+      leftLowerLeg: [3.0, 0, 0], rightLowerLeg: [2.85, 0, 0], leftFoot: [0.7, 0, 0], rightFoot: [0.7, 0, 0],
       leftUpperArm: [-0.45, 0, -1.3], leftLowerArm: [0, -0.8, -0.1], rightUpperArm: [0.15, 0, 0.95], rightLowerArm: [0, 0, 0.05],
       rightHand: [0, 0, 0.6],
       spine: [0, -0.2, 0.14 + sin(t * 1.6) * 0.012], head: [0, -0.3, -0.16 + sin(t * 0.9) * 0.06] },

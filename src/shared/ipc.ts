@@ -6,6 +6,8 @@ export interface Frame {
   mode: Mode
   travel?: Travel
   facing: -1 | 0 | 1
+  /** baithte/lette waqt window taskbar par kitne pixel neeche khiski hai */
+  dip: number
   /** cursor, window ke top-left ke hisaab se */
   cursorX: number
   cursorY: number
