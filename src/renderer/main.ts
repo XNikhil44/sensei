@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { VIEW_SCALE } from '../shared/stride'
 import { Avatar } from './avatar'
 import { Speech } from './speech'
 import type { Bridge, Frame } from '../shared/ipc'
@@ -33,12 +34,12 @@ addEventListener('dblclick', () => window.sensei.openChat())
 
 /** pair window ke bottom par, sir ke upar thodi jagah */
 function fitCamera() {
-  const viewHeight = avatar.height * 1.24
+  const viewHeight = avatar.height * VIEW_SCALE
   const half = (viewHeight * (innerWidth / innerHeight)) / 2
   camera.left = -half
   camera.right = half
-  camera.top = viewHeight - 0.02
-  camera.bottom = -0.02
+  camera.top = viewHeight - 0.004
+  camera.bottom = -0.004
   camera.position.set(0, 0, 5)
   camera.updateProjectionMatrix()
 }
@@ -54,7 +55,7 @@ function updateClickThrough() {
   const { cursorX: x, cursorY: y } = frame
   let solid = pressedAt !== null
   if (!solid && x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) {
-    gl.readPixels(Math.floor(x * ratio), Math.floor((innerHeight - y) * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+    gl.readPixels(Math.floor(x * ratio), gl.drawingBufferHeight - 1 - Math.floor(y * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
     solid = pixel[3] > 20
   }
   if (clickThrough !== !solid) {
@@ -111,13 +112,20 @@ async function start() {
   scene.add(avatar.root)
   fitCamera()
   let last = performance.now()
+  let lastBusy: boolean | null = null
   renderer.setAnimationLoop((now) => {
-    const dt = (now - last) / 1000
+    const dt = Math.max(0, (now - last) / 1000)
     // idle mein 30 fps, CPU bachane ke liye
     avatar.mouth = speech.mouth(now / 1000)
-    if (frame.mode === 'idle' && avatar.mouth === null && !avatar.busy && dt < 1 / 31) return
+    const nearby = Math.abs(frame.cursorX - innerWidth / 2) < innerWidth && Math.abs(frame.cursorY - innerHeight / 2) < innerHeight
+    if (!nearby && frame.mode === 'idle' && avatar.mouth === null && !avatar.busy && dt < 1 / 31) return
     last = now
     avatar.update(Math.min(dt, 0.05), frame, innerWidth, innerHeight)
+    const busy = avatar.busy || avatar.mouth !== null
+    if (busy !== lastBusy) {
+      window.sensei.setPoseBusy(busy)
+      lastBusy = busy
+    }
     renderer.render(scene, camera)
     updateClickThrough()
   })

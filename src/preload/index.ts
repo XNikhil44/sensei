@@ -5,6 +5,7 @@ import type { GestureName } from '../shared/gestures'
 const bridge: Bridge = {
   loadModel: () => ipcRenderer.invoke('model:load'),
   onFrame: (cb) => { ipcRenderer.on('pet:frame', (_e, f: Frame) => cb(f)) },
+  setPoseBusy: (busy) => ipcRenderer.send('pet:busy', busy),
   setClickThrough: (on) => ipcRenderer.send('window:click-through', on),
   dragStart: (hipY) => ipcRenderer.send('drag:start', hipY),
   poke: (part) => ipcRenderer.send('pet:poke', part),

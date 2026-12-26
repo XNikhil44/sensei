@@ -1,8 +1,10 @@
+import type { Travel } from './stride'
 import type { Mode } from './pet'
 import type { GestureName } from './gestures'
 
 export interface Frame {
   mode: Mode
+  travel?: Travel
   facing: -1 | 0 | 1
   /** cursor, window ke top-left ke hisaab se */
   cursorX: number
@@ -21,6 +23,7 @@ export type Say = { text: string } | { pcm: Uint8Array; first: boolean }
 export interface Bridge {
   loadModel(): Promise<Uint8Array>
   onFrame(cb: (f: Frame) => void): void
+  setPoseBusy(busy: boolean): void
   setClickThrough(on: boolean): void
   /** hipY = window mein hip kitne pixel neeche hai */
   dragStart(hipY: number): void

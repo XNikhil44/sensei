@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createPet, release, step, type Area, type Pet } from '../shared/pet'
+import { createPet, release, step, stroll, walkCommand, type Area, type Pet } from '../shared/pet'
 import type { Frame, Result } from '../shared/ipc'
 import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '../shared/companion'
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
@@ -77,13 +77,15 @@ function loadKey(): string | null {
 // --- Bolna aur gestures ---
 /** gesture ya baat ke dauran chalna roko */
 function hold(seconds: number) {
-  if (pet.mode === 'walk') pet = { ...pet, mode: 'idle', facing: 0 }
+  if (pet.mode === 'walk') pet = { ...pet, mode: 'idle', facing: 0, vx: 0, timer: 12 }
   if (pet.mode === 'idle') pet = { ...pet, timer: Math.max(pet.timer, seconds) }
 }
 
+let pendingGesture: GestureName | null = null
 function gesture(name: GestureName) {
   hold(Number.isFinite(GESTURES[name].seconds) ? GESTURES[name].seconds + 0.5 : 600)
-  win.webContents.send('pet:gesture', name)
+  // Send the idle frame first, otherwise a tap mid-stride cancels its own gesture.
+  if (pet.mode === 'idle') pendingGesture = name
 }
 
 let speakTurn = 0
@@ -241,6 +243,16 @@ ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
     void say(done.reply)
     return { ok: true, text: done.reply }
   }
+  const motion = walkCommand(message)
+  if (motion) {
+    if (pet.mode === 'drag' || pet.mode === 'fall') return { ok: true, text: 'Pehle mujhe neeche aane do!' }
+    if (motion === 'stop') {
+      hold(25)
+      return { ok: true, text: 'Theek hai, yahin rukti hoon.' }
+    }
+    pet = stroll(pet, area())
+    return { ok: true, text: pet.mode === 'walk' ? 'Chalo, thoda ghoom lein!' : 'Yahan chalne ki jagah kam hai.' }
+  }
   const move = parseGesture(message)
   if (move) {
     gesture(move)
@@ -322,6 +334,11 @@ function createTray() {
   ]))
 }
 
+let poseBusy = true
+ipcMain.on('pet:busy', (event, busy: unknown) => {
+  if (event.sender === win.webContents && typeof busy === 'boolean') poseBusy = busy
+})
+
 function loop() {
   let last = Date.now()
   setInterval(() => {
@@ -340,6 +357,9 @@ function loop() {
       if (dt > 0) pet = { ...pet, vx: pet.vx * 0.6 + ((x - pet.x) / dt) * 0.4, vy: pet.vy * 0.6 + ((y - pet.y) / dt) * 0.4 }
       pet = { ...pet, x, y }
     } else {
+      // Wait for an ongoing pose, sleep or a nearby pointer before roaming.
+      const hovering = Math.abs(cursor.x - pet.x - W / 2) < 75 && cursor.y >= pet.y + 50 && cursor.y < pet.y + H
+      if (pet.mode === 'idle' && (poseBusy || hovering) && pet.timer < 1) hold(1)
       const before = pet
       pet = step(pet, dt, area())
       if (before.mode === 'fall') {
@@ -354,7 +374,12 @@ function loop() {
     const y = Math.round(pet.y)
     win.setBounds({ x, y, width: W, height: H })
     const frame: Frame = { mode: pet.mode, facing: pet.facing, cursorX: cursor.x - x, cursorY: cursor.y - y, x, y, vx: pet.vx, vy: pet.vy }
+    if (pet.mode === 'walk') {
+      frame.travel = { distance: Math.abs(pet.x - pet.startX), total: Math.abs(pet.targetX - pet.startX) }
+    }
     win.webContents.send('pet:frame', frame)
+    if (pendingGesture && pet.mode === 'idle') win.webContents.send('pet:gesture', pendingGesture)
+    pendingGesture = null
   }, 16)
 }
 
@@ -369,6 +394,7 @@ ipcMain.on('drag:start', (_e, hipY: unknown) => {
   reaction('pickup')
 })
 ipcMain.on('pet:poke', (_e, part: unknown) => {
+  hold(5)
   const next = pokeEvent(pokes, Date.now(), part === 'head' ? 'head' : 'body')
   pokes = next.times
   reaction(next.event)

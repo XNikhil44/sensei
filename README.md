@@ -37,6 +37,11 @@ Mic ki awaaz bhi text banane ke liye Gemini ko jaati hai.
 - `screen dekho, ye error kya hai`: poori screen ka ek screenshot Gemini ko jaata hai. Disk par save
   nahi hota, lekin private cheezein chhupayi **nahi** jaati, isliye bolne se pehle unhe band karo.
 
+## Walk
+Chat mein `walk karo` ya `thoda chalo` likho. Beech mein rokne ke liye `ruk jao` ya `stop walking`.
+Ye commands offline bhi chalti hain. Chalte waqt tap karne par Shushi ruk kar react karti hai.
+Khud se walk karne se pehle wo gesture khatam hone aur cursor hatne ka wait karti hai.
+
 ## Gestures
 `dance karo`, `wave karo`, `taali bajao`, `jump karo`, `stretch karo`, `namaste`, `so jao`.
 Khud bhi: idle gestures, sochna, girne par land, 3 minute cursor na hile to so jaana.

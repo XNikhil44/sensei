@@ -4,6 +4,7 @@ import { VRM, VRMLoaderPlugin, VRMUtils, type VRMHumanBoneName } from '@pixiv/th
 import type { Frame } from '../shared/ipc'
 import { GESTURES, IDLE_GESTURES, weight, type Bone, type Face, type GestureName, type Hand, type Pose, type V3 } from '../shared/gestures'
 import { swing, type Swing } from '../shared/physics'
+import { stride, VIEW_SCALE, WALK_YAW, type Leg } from '../shared/stride'
 import { styleShushi } from './shushi'
 
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'] as const
@@ -22,6 +23,11 @@ export class Avatar {
   private time = 0
   private blinkIn = 2
   private yaw = 0
+  private turnTarget = 0
+  private leg!: Leg
+  private gaze = new THREE.Vector2()
+  private attention = 0
+  private footPitch = { left: 0, right: 0 }
   private gesture: { name: GestureName; t: number } | null = null
   private idleIn = 10
   private still = 0
@@ -56,6 +62,17 @@ export class Avatar {
     const at = (name: 'hips' | 'neck') => this.vrm.humanoid.getRawBoneNode(name)?.getWorldPosition(new THREE.Vector3()).y
     this.hipHeight = at('hips') ?? this.height * 0.55
     this.neckHeight = at('neck') ?? this.height * 0.82
+    // Measure the actual rig before posing it, including its neutral knee bend.
+    const joint = (name: VRMHumanBoneName) => this.vrm.humanoid.getRawBoneNode(name)!.getWorldPosition(new THREE.Vector3())
+    const knee = joint('leftLowerLeg')
+    const ankle = joint('leftFoot')
+    const thigh = joint('leftUpperLeg').sub(knee)
+    const shin = knee.clone().sub(ankle)
+    this.leg = {
+      thigh: Math.hypot(thigh.y, thigh.z), shin: Math.hypot(shin.y, shin.z),
+      thighRest: Math.atan2(thigh.z, thigh.y), shinRest: Math.atan2(shin.z, shin.y),
+      ankleHeight: Math.max(0, ankle.y)
+    }
     this.pivot.position.y = this.hipHeight
     this.inner.position.y = -this.hipHeight
     this.inner.add(this.vrm.scene)
@@ -71,10 +88,11 @@ export class Avatar {
   }
 
   /** Base pose: saans, chalna, latakna */
-  private base(f: Frame): Record<Bone, V3> {
+  private base(f: Frame, walk: ReturnType<typeof stride> | null): Record<Bone, V3> {
     const t = this.time
-    const walking = f.mode === 'walk'
-    const gait = Math.sin(t * 6)
+    const gait = walk?.arms ?? 0
+    const shift = walk?.shift ?? 0
+    const weight = walk?.weight ?? 0
     const breath = Math.sin(t * 1.8)
     const sway = Math.sin(t * 0.7)
     const talk = this.mouth === null ? 0 : Math.sin(t * 3.1)
@@ -97,25 +115,27 @@ export class Avatar {
       }
     }
 
-    const swingArm = walking ? gait * 0.4 : 0
-    const legs = walking ? gait * 0.45 : 0
-    const calm = f.mode === 'idle'
+    const idle = f.mode === 'idle' && !this.gesture
+    const glance = idle ? this.gaze.x : 0
+    const elevation = idle ? this.gaze.y : 0
+    const tilt = idle ? this.attention : 0
+    // The shoulders counter the legs. Eyes lead, then neck, then torso.
     return {
-      spine: [breath * 0.015 + (walking ? 0.05 : 0), walking ? gait * 0.06 : 0, calm ? sway * 0.02 : 0],
-      chest: [breath * 0.025, 0, 0],
-      neck: [0, 0, 0],
-      head: [talk * 0.04, 0, calm ? Math.sin(t * 0.5) * 0.05 : 0],
-      // bolte waqt haath halke se hilte hain
-      leftUpperArm: [swingArm, 0, -1.25 - breath * 0.02],
-      rightUpperArm: [-swingArm - Math.abs(talk) * 0.18, 0, 1.25 + breath * 0.02],
-      leftLowerArm: [0, walking ? -0.3 : -0.08, -0.08],
-      rightLowerArm: [0, walking ? 0.3 : 0.08 + Math.abs(talk) * 0.9, 0.08],
-      leftHand: [0, 0, 0],
-      rightHand: [0, 0, talk * 0.2],
-      leftUpperLeg: [-legs, 0, calm ? -sway * 0.015 : 0],
-      rightUpperLeg: [legs, 0, calm ? -sway * 0.015 : 0],
-      leftLowerLeg: [walking ? Math.max(0, Math.cos(t * 6)) * 0.8 : 0, 0, 0],
-      rightLowerLeg: [walking ? Math.max(0, -Math.cos(t * 6)) * 0.8 : 0, 0, 0]
+      spine: [breath * .015 + weight * .045, gait * .064 + glance * .04, shift * .035 + (idle ? sway * .018 : 0)],
+      chest: [breath * .022 + tilt * .035, gait * .045 + glance * .034, -shift * .02],
+      neck: [-elevation * .13, glance * .19 - gait * .065, 0],
+      head: [talk * .04 - elevation * .06, glance * .085 - gait * .035,
+        idle ? Math.sin(t * .5) * .035 - tilt * .108 : -shift * .024],
+      leftUpperArm: [gait * .31, 0, -1.25 - breath * .02 - weight * .12],
+      rightUpperArm: [-gait * .31 - Math.abs(talk) * .18, 0, 1.25 + breath * .02 + weight * .12],
+      leftLowerArm: [0, -.08 - weight * .19 + gait * .13, -.08],
+      rightLowerArm: [0, .08 + weight * .19 + gait * .13 + Math.abs(talk) * .9, .08],
+      leftHand: [0, shift * .07, 0],
+      rightHand: [0, shift * .07, talk * .2],
+      leftUpperLeg: [walk?.left.upper ?? 0, 0, idle ? -sway * .015 : 0],
+      rightUpperLeg: [walk?.right.upper ?? 0, 0, idle ? -sway * .015 : 0],
+      leftLowerLeg: [walk?.left.lower ?? 0, 0, 0],
+      rightLowerLeg: [walk?.right.lower ?? 0, 0, 0]
     }
   }
 
@@ -155,7 +175,8 @@ export class Avatar {
       if (this.still > SLEEP_AFTER) this.gesture = { name: 'sleep', t: 0 }
       else if ((this.idleIn -= dt) < 0) {
         this.idleIn = 12 + Math.random() * 15
-        this.play(IDLE_GESTURES[Math.floor(Math.random() * IDLE_GESTURES.length)])
+        // A spontaneous pose isn't user activity and shouldn't postpone sleep.
+        this.gesture = { name: IDLE_GESTURES[Math.floor(Math.random() * IDLE_GESTURES.length)], t: 0 }
       }
     }
   }
@@ -174,7 +195,15 @@ export class Avatar {
     const g = this.gesture
     const pose: Pose | null = g ? GESTURES[g.name].pose(g.t) : null
     const w = g ? weight(g.t, GESTURES[g.name].seconds) : 0
-    const base = this.base(f)
+    const walk = f.mode === 'walk' && f.travel ? stride(f.travel, this.leg, viewH / (this.height * VIEW_SCALE)) : null
+    const nx = (f.cursorX - viewW / 2) / viewW
+    const ny = .25 - f.cursorY / viewH
+    const near = Math.hypot(nx * viewW, ny * viewH) < viewW * .4
+    this.attention += ((near ? 1 : 0) - this.attention) * (1 - Math.exp(-dt * 6))
+    const follow = 1 - Math.exp(-dt * 23)
+    this.gaze.x += ((walk ? 0 : 1.35 * Math.tanh(nx)) - this.gaze.x) * follow
+    this.gaze.y += ((walk ? 0 : Math.tanh(ny * 1.6)) - this.gaze.y) * follow
+    const base = this.base(f, walk)
     const ease = 1 - Math.exp(-dt * 14) // har bone narmi se target tak
 
     for (const name of Object.keys(base) as Bone[]) {
@@ -182,38 +211,44 @@ export class Avatar {
       const to = pose?.bones[name] ?? from
       let now = this.current.get(name)
       if (!now) this.current.set(name, (now = new THREE.Euler(...from)))
+      // Filtering the support leg would make a planted foot slide.
+      const blend = walk && name.endsWith('Leg') ? 1 : ease
       now.set(
-        now.x + (from[0] + (to[0] - from[0]) * w - now.x) * ease,
-        now.y + (from[1] + (to[1] - from[1]) * w - now.y) * ease,
-        now.z + (from[2] + (to[2] - from[2]) * w - now.z) * ease
+        now.x + (from[0] + (to[0] - from[0]) * w - now.x) * blend,
+        now.y + (from[1] + (to[1] - from[1]) * w - now.y) * blend,
+        now.z + (from[2] + (to[2] - from[2]) * w - now.z) * blend
       )
       this.vrm.humanoid.getNormalizedBoneNode(name)?.rotation.set(now.x * this.sign, now.y, now.z * this.sign)
+    }
+
+    for (const side of ['left', 'right'] as const) {
+      const pitch = walk ? walk[side].foot : this.footPitch[side] * (1 - ease)
+      this.footPitch[side] = pitch
+      this.vrm.humanoid.getNormalizedBoneNode(`${side}Foot`)?.rotation.set(pitch * this.sign, 0, 0)
     }
 
     this.fingers('left', pose?.left, ease)
     this.fingers('right', pose?.right, ease)
 
     // chalte waqt us taraf mudo
-    const targetYaw = f.facing * Math.PI * 0.42
-    this.yaw += (targetYaw - this.yaw) * Math.min(1, dt * 8)
+    const turn = 1 - Math.exp(-dt * 18)
+    this.turnTarget += (f.facing * WALK_YAW - this.turnTarget) * turn
+    this.yaw += (this.turnTarget - this.yaw) * turn
     this.root.rotation.y = this.yaw + (pose?.turn ?? 0)
-    const bounce = f.mode === 'walk' ? Math.abs(Math.cos(this.time * 6)) * 0.025 : 0
-    this.lift += ((pose?.lift ?? 0) * w + bounce - this.lift) * ease
+    this.lift = walk ? -walk.drop : this.lift + ((pose?.lift ?? 0) * w - this.lift) * ease
     this.root.position.y = this.lift
+    this.inner.position.x = (walk?.shift ?? 0) * this.height * .012
 
-    // aankhein aur sir cursor ko follow karte hain
-    const nx = THREE.MathUtils.clamp((f.cursorX - viewW / 2) / viewW, -1.5, 1.5)
-    const ny = THREE.MathUtils.clamp((viewH * 0.25 - f.cursorY) / viewH, -1, 1)
-    this.look.position.set(nx, this.height * 0.85 + ny, 1.5)
+    // During a walk look along the route, not at the camera over one shoulder.
+    this.look.position.set(this.gaze.x + 1.5 * Math.sin(this.yaw),
+      this.height * .89 + this.gaze.y, 1.5 * Math.cos(this.yaw))
     this.look.updateMatrixWorld()
-    if (f.mode === 'idle' && !g) {
-      const head = this.vrm.humanoid.getNormalizedBoneNode('neck')
-      head?.rotation.set(-ny * 0.12, nx * 0.22, 0)
-    }
 
     this.blinkIn -= dt
     if (this.blinkIn < -0.15) this.blinkIn = 2 + Math.random() * 4
-    const face: Record<Face, number> = { happy: 0, relaxed: 0, sad: 0, surprised: 0, angry: 0, blink: this.blinkIn < 0 ? 1 : 0 }
+    const blink = this.blinkIn < 0 ? Math.sin(-this.blinkIn * Math.PI / .15) : 0
+    const smile = !g && f.mode === 'idle' && this.mouth === null ? this.attention * .16 : 0
+    const face: Record<Face, number> = { happy: smile, relaxed: 0, sad: 0, surprised: 0, angry: 0, blink }
     for (const [k, v] of Object.entries(pose?.face ?? {}) as [Face, number][]) face[k] = Math.max(face[k], v * w)
     if (f.mode === 'drag') {
       // pehle chaunkti hai, phir pyaara sa gussa
