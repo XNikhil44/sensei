@@ -1,11 +1,12 @@
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { createPet, step, stroll, walkCommand, WALK_SPEED, type Area } from '../src/shared/pet'
-import { stride, WALK_YAW } from '../src/shared/stride'
+import { shyTiming, stride, WALK_YAW } from '../src/shared/stride'
 
 const area: Area = { minX: 0, maxX: 1500, floorY: 700 }
 const leg = { thigh: .353, shin: .415, thighRest: .021, shinRest: .06, ankleHeight: .1, socket: { x: .077, y: -.04, z: -.004 } }
 const pixels = 210
+const stepLength = 45
 const sample = (distance: number, total = 360) => stride({ distance, total }, leg, pixels)
 
 // Forward kinematics independent of the solver. Include the moving pelvis.
@@ -27,10 +28,10 @@ function ankle(distance: number, side: 'left' | 'right') {
 
 describe('distance-driven walk', () => {
   it('plants the stance foot through hip roll, twist and weight transfer', () => {
-    for (let i = 0; i <= 6; i++) {
+    for (let i = 0; i <= 8; i++) {
       const side = i % 2 ? 'left' : 'right'
-      const contact = ankle(i * 60, side)
-      for (let d = Math.max(0, i * 60 - 30); d < Math.min(360, i * 60 + 30); d++) {
+      const contact = ankle(i * stepLength, side)
+      for (let d = Math.max(0, (i - .5) * stepLength); d < Math.min(360, (i + .5) * stepLength); d++) {
         const foot = ankle(d, side)
         expect(foot.x).toBeCloseTo(contact.x, 4)
         expect(foot.height).toBeCloseTo(contact.height, 4)
@@ -40,25 +41,34 @@ describe('distance-driven walk', () => {
   })
 
   it('lifts the trailing heel, clears the ground and presents the heel before landing', () => {
-    for (const [d, side] of [[60, 'right'], [120, 'left']] as const) {
-      expect(ankle(d - 14, side).pitch).toBeGreaterThan(.15)
+    for (const [d, side] of [[stepLength, 'right'], [2 * stepLength, 'left']] as const) {
+      expect(ankle(d - stepLength / 4, side).pitch).toBeGreaterThan(.12)
       const clearance = ankle(d, side).height - ankle(0, side).height
       expect(clearance).toBeGreaterThan(6)
-      expect(clearance).toBeLessThan(12)
-      expect(ankle(d + 14, side).pitch).toBeLessThan(-.06)
+      expect(clearance).toBeLessThan(10)
+      expect(ankle(d + stepLength / 4, side).pitch).toBeLessThan(-.045)
     }
   })
 
-  it('opposes the leading leg with the arms and lets the wrist follow later', () => {
-    expect(sample(30).arms).toBeCloseTo(1)
-    expect(sample(90).arms).toBeCloseTo(-1)
-    expect(sample(60).wrist).toBeGreaterThan(.4)
-    expect(sample(60).sway).toBeGreaterThan(0)
-    expect(sample(120).sway).toBeLessThan(0)
+  it('delays the wrists relative to the torso and alternates weight transfer', () => {
+    expect(sample(.5 * stepLength).arms).toBeCloseTo(1)
+    expect(sample(1.5 * stepLength).arms).toBeCloseTo(-1)
+    expect(sample(stepLength).wrist).toBeGreaterThan(.4)
+    expect(sample(stepLength).sway).toBeGreaterThan(0)
+    expect(sample(2 * stepLength).sway).toBeLessThan(0)
+  })
+
+  it('looks up with the eyes first, then looks down with a delayed blush', () => {
+    expect(shyTiming(.32).eyes).toBeGreaterThan(shyTiming(.32).glance)
+    expect(shyTiming(.42)).toMatchObject({ eyes: 1, glance: 1, bashful: 0 })
+    expect(shyTiming(.62)).toMatchObject({ eyes: 0, glance: 0, bashful: 1 })
+    for (const t of [0, 1]) {
+      expect(shyTiming(t)).toEqual({ eyes: 0, glance: 0, bashful: 0, hesitation: 0 })
+    }
   })
 
   it('passes through each foot exchange without jumping between poses', () => {
-    for (let d = 30; d < 360; d += 60) {
+    for (let d = stepLength / 2; d < 360; d += stepLength) {
       const a = sample(d - .001)
       const b = sample(d + .001)
       for (const side of ['left', 'right'] as const) {
@@ -105,12 +115,19 @@ describe('distance-driven walk', () => {
       p = advance()
       expect(p).toMatchObject({ mode: 'walk', facing: direction, vx: 0, x: 750 })
       const speeds = []
-      for (let i = 0; i < hz * 6 && p.mode === 'walk'; i++) {
+      let duringGlance = 0
+      let afterGlance = 0
+      for (let i = 0; i < hz * 8 && p.mode === 'walk'; i++) {
         const previous = p.x
         p = advance()
         expect((p.x - previous) * direction).toBeGreaterThanOrEqual(0)
         if (p.vx) speeds.push(p.vx * direction)
+        const progress = Math.abs(p.x - 750) / 480
+        if (progress > .38 && progress < .44) duringGlance = Math.max(duringGlance, Math.abs(p.vx))
+        if (progress > .58 && progress < .72) afterGlance = Math.max(afterGlance, Math.abs(p.vx))
       }
+      expect(duringGlance).toBeGreaterThan(0)
+      expect(duringGlance).toBeLessThan(afterGlance * .8)
       expect(speeds[0]).toBeLessThan(20)
       expect(Math.max(...speeds)).toBe(WALK_SPEED)
       expect(speeds.at(-1)).toBeLessThan(35)

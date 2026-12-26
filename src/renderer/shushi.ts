@@ -142,14 +142,14 @@ export function styleShushi(vrm: VRM) {
   let energy = 0
   let hearts = false
 
-  return (t: number, dt: number, gesture: string | undefined, held: boolean, beat = 0, wrist = 0) => {
+  return (t: number, dt: number, gesture: string | undefined, held: boolean, beat = 0, wrist = 0, shy = 0) => {
     const warm = /^(shy|heart|giggle|kiss|blush|nyan|wink)$/.test(gesture ?? '')
     const sleepy = /sleep|nap|yawn/i.test(gesture ?? '')
     const excited = /^(nyan|dance|cheer|wave|peace)$/.test(gesture ?? '')
     const ease = 1 - Math.exp(-dt * 10)
-    blush.value += ((warm ? .82 : held ? .55 : .22) - blush.value) * ease
+    blush.value += ((warm ? .82 : held ? .55 : .22 + shy * .59) - blush.value) * ease
     const annoyed = gesture === 'pout' || gesture === 'stomp'
-    const tilt = sleepy ? .88 : held || annoyed ? .56 : warm ? .32 : .04
+    const tilt = sleepy ? .88 : held || annoyed ? .56 : warm ? .32 : .04 + .37 * shy
     const twitch = excited ? .19 * Math.sin(10 * t) : .18 * Math.pow(Math.max(0, Math.cos(1.6 * t)), 18)
     left.rotation.z += (tilt + twitch + beat * .09 - left.rotation.z) * ease
     right.rotation.z += (-tilt - twitch * .55 - beat * .078 - right.rotation.z) * ease

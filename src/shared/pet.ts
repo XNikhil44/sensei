@@ -1,3 +1,5 @@
+import { shyTiming } from './stride'
+
 // Shushi ki movement ka pure logic (Electron se alag, isliye test ho sakta hai).
 export type Mode = 'idle' | 'walk' | 'drag' | 'fall'
 
@@ -22,9 +24,9 @@ export interface Area {
   floorY: number
 }
 
-export const WALK_SPEED = 112
-const ACCELERATION = 335
-const TURN_TIME = .25
+export const WALK_SPEED = 92
+const ACCELERATION = 260
+const TURN_TIME = .34
 export const GRAVITY = 1800
 const BOUNCE = 0.3
 const MAX_THROW = 1500
@@ -107,7 +109,14 @@ export function step(p: Pet, dt: number, area: Area, rand: () => number = Math.r
   // after it. Otherwise a 30 Hz update can still be moving fast at arrival.
   const dv = ACCELERATION * dt
   const brake = Math.sqrt(Math.max(0, 2 * ACCELERATION * remaining - v * dv + dv * dv / 4)) - dv / 2
-  const speed = Math.min(WALK_SPEED, v + dv, Math.max(0, brake))
+  // Let a pair of short steps gather pace after the shy glance. Vary the
+  // window speed itself, keeping foot placement tied to real travel.
+  const distance = Math.abs(p.x - p.startX)
+  const progress = distance / Math.max(1, Math.abs(targetX - p.startX))
+  const { hesitation, bashful } = shyTiming(progress)
+  const cadence = .91 + .06 * Math.cos(distance * Math.PI / 45) - .29 * hesitation + .09 * bashful
+  const desired = WALK_SPEED * Math.min(1, cadence)
+  const speed = Math.min(Math.max(v - dv, desired), v + dv, Math.max(0, brake))
   const advance = (v + speed) * .5 * dt
   if (advance + 1e-5 >= remaining) return rest({ ...p, x: targetX }, rand)
   return { ...p, x: p.x + p.facing * advance, vx: p.facing * speed, targetX }

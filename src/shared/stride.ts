@@ -12,9 +12,22 @@ export interface Leg {
 }
 
 export const VIEW_SCALE = 1.24
-export const WALK_YAW = Math.PI * .395
+export const WALK_YAW = Math.PI * .317
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
 const smooth = (x: number) => clamp01(x) ** 2 * (3 - 2 * clamp01(x))
+
+// The eyes lift before the chin. She holds the glance for a moment,
+// then looks away and draws her hands closer as her cheeks warm up.
+export function shyTiming(progress: number) {
+  const pulse = (a: number, b: number, c: number, d: number) =>
+    smooth((progress - a) / (b - a)) * (1 - smooth((progress - c) / (d - c)))
+  return {
+    eyes: pulse(.24, .33, .46, .54),
+    glance: pulse(.28, .41, .48, .61),
+    bashful: pulse(.42, .57, .66, .9),
+    hesitation: pulse(.27, .38, .44, .56)
+  }
+}
 
 /** Solve in the plane through the hip and ankle, then tilt that plane sideways. */
 function solve(leg: Leg, forward: number, down: number, across: number, pitch: number) {
@@ -33,7 +46,7 @@ export function stride(travel: Travel, leg: Leg, pixelsPerUnit: number) {
   const total = Math.max(1, travel.total)
   const distance = Math.min(total, Math.max(0, travel.distance))
   const size = leg.thigh + leg.shin
-  const idealStep = Math.min(60, size * pixelsPerUnit * .38)
+  const idealStep = Math.min(45, size * pixelsPerUnit * .292)
   const count = Math.max(1, Math.round(total / idealStep))
   const u = distance / total * count
   const i = Math.floor(u + .5)
@@ -45,23 +58,23 @@ export function stride(travel: Travel, leg: Leg, pixelsPerUnit: number) {
   const angle = Math.PI * u
   const arms = Math.sin(angle) * weight
   const shift = -Math.cos(angle - .24) * weight
-  const sway = shift * size * .044
-  const yaw = -.102 * arms
-  const roll = .055 * shift
+  const sway = shift * size * .035
+  const yaw = -.074 * arms
+  const roll = .044 * shift
   // Load just after heel contact, then rise onto the supporting leg.
   const beat = Math.cos(2 * angle - .58) * weight
-  const dip = size * weight * (.019 - .014 * Math.cos(2 * angle - .58))
+  const dip = size * weight * (.017 - .010 * Math.cos(2 * angle - .58))
 
   // Slow push-off, quick pass, soft heel placement. Give the trailing heel
   // more lift than the leading toe, without lifting the whole knee high.
   const swing = clamp01((phase - .045) / .91)
   const arc = Math.sin(Math.PI * swing)
-  const pass = smooth(swing - .045 * arc)
-  const pitch = arc ** 2 * (.09 + .39 * Math.cos(Math.PI * swing)) * (half ? .7 : 1)
-  const clearance = size * (half ? .033 : .047) * arc ** 2 + leg.ankleHeight * (Math.hypot(pitch, .025) - .025) * 1.5
+  const pass = smooth(swing - .033 * arc)
+  const pitch = arc ** 2 * (.084 + .31 * Math.cos(Math.PI * swing)) * (half ? .7 : 1)
+  const clearance = size * (half ? .027 : .036) * arc ** 2 + leg.ankleHeight * (Math.hypot(pitch, .025) - .025) * 1.5
   const from = Math.max(0, i - 1)
   const to = Math.min(count, i + 1)
-  const inset = (step: number) => step === 0 || step === count ? 0 : leg.socket.x * .44
+  const inset = (step: number) => step === 0 || step === count ? 0 : leg.socket.x * .52
   const restDown = leg.thigh * Math.cos(leg.thighRest) + leg.shin * Math.cos(leg.shinRest)
   const restZ = -leg.thigh * Math.sin(leg.thighRest) - leg.shin * Math.sin(leg.shinRest)
 
@@ -95,6 +108,6 @@ export function stride(travel: Travel, leg: Leg, pixelsPerUnit: number) {
     left: angles(left), right: angles(right),
     drop, weight, arms, shift, sway, yaw, roll, beat,
     wrist: Math.sin(angle - .58) * weight,
-    glance: Math.sin(Math.PI * distance / total) ** 2
+    ...shyTiming(distance / total)
   }
 }

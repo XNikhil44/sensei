@@ -26,6 +26,8 @@ export class Avatar {
   private blinkIn = 2
   private yaw = 0
   private turnTarget = 0
+  private shy = 0
+  private shyFacing = 0
   private leg!: Leg
   private gaze = new THREE.Vector2()
   private attention = 0
@@ -98,7 +100,6 @@ export class Avatar {
     const t = this.time
     const gait = walk?.arms ?? 0
     const shift = walk?.shift ?? 0
-    const weight = walk?.weight ?? 0
     const breath = Math.sin(t * 1.8)
     const sway = Math.sin(t * 0.7)
     const talk = this.mouth === null ? 0 : Math.sin(t * 3.1)
@@ -125,24 +126,30 @@ export class Avatar {
     const glance = idle ? this.gaze.x : 0
     const elevation = idle ? this.gaze.y : 0
     const tilt = idle ? this.attention : 0
-    // Lighter arm swing, elbow leading the wrist. Turn the face a little
-    // towards the viewer while the feet continue along the taskbar.
+    // Fold the forearms in front of the bow. Offset the two wrists so the
+    // fingers nest together, then lift them a little after she looks away.
+    const s = this.shy
     const beat = walk?.beat ?? 0
     const wrist = walk?.wrist ?? 0
-    const peek = f.facing * (.24 * weight + .24 * (walk?.glance ?? 0))
-    const elbow = weight * .31
+    const peek = walk?.glance ?? 0
+    const fluster = walk?.bashful ?? 0
+    const facing = this.shyFacing
+    const turn = facing * (.35 * s + .43 * peek - .12 * fluster)
+    const lift = s * (.038 * breath + .046 * wrist) + .24 * fluster + .08 * peek
+    const tuck = s * .18 + .105 * fluster - .19 * peek
+    const fidget = .04 * wrist + .04 * s * Math.sin(t * 3.3)
     return {
-      spine: [breath * .015 + weight * .025, gait * .13 + glance * .04, -shift * .093 + (idle ? sway * .018 : 0)],
-      chest: [breath * .022 + tilt * .035 - weight * .04, gait * .075 - peek * .14 + glance * .034, shift * .012],
-      neck: [-elevation * .13 - weight * .035, glance * .19 - gait * .085 - peek * .52, shift * .042],
-      head: [talk * .04 - elevation * .06 + beat * .032, glance * .085 - gait * .02 - peek * .34,
-        idle ? Math.sin(t * .5) * .035 - tilt * .108 : shift * .039 - peek * .14],
-      leftUpperArm: [gait * .225 + weight * .063, 0, -1.25 - breath * .02 - weight * .077 + wrist * .043],
-      rightUpperArm: [-gait * .225 + weight * .063 - Math.abs(talk) * .18, 0, 1.25 + breath * .02 + weight * .077 + wrist * .043],
-      leftLowerArm: [0, -.08 - elbow + wrist * .105, -.08 - weight * .072],
-      rightLowerArm: [0, .08 + elbow + wrist * .105 + Math.abs(talk) * .9, .08 + weight * .072],
-      leftHand: [-weight * .17, wrist * .12, weight * .14 + shift * .086],
-      rightHand: [-weight * .17, wrist * .12, talk * .2 - weight * .14 + shift * .086],
+      spine: [breath * .015 + s * .043, gait * .092 + glance * .04, -shift * .074 + (idle ? sway * .018 : 0)],
+      chest: [breath * .015 + tilt * .035 + s * .047, gait * .045 - turn * .25 + glance * .034, shift * .02],
+      neck: [-elevation * .13 + tuck * .36, glance * .19 - gait * .048 - turn * .39, shift * .024],
+      head: [talk * .04 - elevation * .06 + tuck * .64 + beat * .017, glance * .085 - gait * .015 - turn * .36,
+        (idle ? Math.sin(t * .5) * .035 - tilt * .108 : shift * .027) - facing * (.08 * s + .13 * peek - .055 * fluster)],
+      leftUpperArm: [-.17 * s - .025 * lift, -.08 * s, -1.25 - breath * .02 * (1 - s) - .135 * s],
+      rightUpperArm: [-.2 * s - Math.abs(talk) * .18, .08 * s, 1.25 + breath * .02 * (1 - s) + .135 * s],
+      leftLowerArm: [0, -.08 - 1.72 * s - lift, -.08 - .28 * s + .015 * wrist],
+      rightLowerArm: [0, .08 + 1.64 * s + lift + Math.abs(talk) * .9, .08 + .285 * s + .015 * wrist],
+      leftHand: [.12 * s, -.59 * s + fidget, .26 * s + fidget],
+      rightHand: [.15 * s, .55 * s + fidget, talk * .2 - .23 * s + fidget],
       leftUpperLeg: [walk?.left.upper ?? 0, 0, idle ? -sway * .015 : 0],
       rightUpperLeg: [walk?.right.upper ?? 0, 0, idle ? -sway * .015 : 0],
       leftLowerLeg: [walk?.left.lower ?? 0, 0, 0],
@@ -155,7 +162,7 @@ export class Avatar {
     const dir = (side === 'left' ? -1 : 1) * this.sign
     FINGERS.forEach((finger, i) => {
       const open = shape === 'peace' && (finger === 'Index' || finger === 'Middle')
-      const target = !shape ? .18 + walking * (.06 + i * .038) : open ? 0 : finger === 'Thumb' ? 0.6 : 1.45
+      const target = !shape ? .18 + walking * (.32 + i * .066) : open ? 0 : finger === 'Thumb' ? 0.6 : 1.45
       const now = (this.curl[side][i] += (target - this.curl[side][i]) * ease)
       const joints = finger === 'Thumb' ? ['Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal']
       for (const joint of joints) {
@@ -207,14 +214,20 @@ export class Avatar {
     const pose: Pose | null = g ? GESTURES[g.name].pose(g.t) : null
     const w = g ? weight(g.t, GESTURES[g.name].seconds) : 0
     const walk = f.mode === 'walk' && f.travel ? stride(f.travel, this.leg, viewH / (this.height * VIEW_SCALE)) : null
+    if (walk) this.shyFacing = f.facing
+    // Gather the hands during the initial turn and let them linger briefly
+    // after arrival. A tap or pickup can still interrupt the pose immediately.
+    const shyRate = walk ? 9 : g || f.mode !== 'idle' ? 20 : 5
+    this.shy += ((walk ? 1 : 0) - this.shy) * (1 - Math.exp(-dt * shyRate))
     const nx = (f.cursorX - viewW / 2) / viewW
     const ny = .25 - f.cursorY / viewH
     const near = Math.hypot(nx * viewW, ny * viewH) < viewW * .4
     this.attention += ((near ? 1 : 0) - this.attention) * (1 - Math.exp(-dt * 6))
     const follow = 1 - Math.exp(-dt * 23)
-    const eyes = walk ? -f.facing * (.29 * walk.weight + .4 * walk.glance) : 1.35 * Math.tanh(nx)
+    const eyes = walk ? -f.facing * (.42 * this.shy + .92 * walk.eyes - .42 * walk.bashful) : 1.35 * Math.tanh(nx)
     this.gaze.x += (eyes - this.gaze.x) * follow
-    this.gaze.y += ((walk ? 0 : Math.tanh(ny * 1.6)) - this.gaze.y) * follow
+    const gazeHeight = walk ? -.52 * this.shy + .65 * walk.eyes - .27 * walk.bashful : Math.tanh(ny * 1.6)
+    this.gaze.y += (gazeHeight - this.gaze.y) * follow
     const base = this.base(f, walk)
     const ease = 1 - Math.exp(-dt * 14) // har bone narmi se target tak
 
@@ -250,11 +263,11 @@ export class Avatar {
         foot.quaternion.setFromEuler(this.legRotation.set((upper + lower) * this.sign, 0, lean * this.sign, 'ZXY'))
           .invert().multiply(this.toeRotation)
       } else foot.quaternion.slerp(IDENTITY, ease)
-      this.fingers(side, pose?.[side], ease, walk?.weight ?? 0)
+      this.fingers(side, pose?.[side], ease, this.shy)
     }
 
     // chalte waqt us taraf mudo
-    const turn = 1 - Math.exp(-dt * 18)
+    const turn = 1 - Math.exp(-dt * (walk ? 14 : 10))
     this.turnTarget += (f.facing * WALK_YAW - this.turnTarget) * turn
     this.yaw += (this.turnTarget - this.yaw) * turn
     this.root.rotation.y = this.yaw + (pose?.turn ?? 0)
@@ -271,7 +284,7 @@ export class Avatar {
     this.blinkIn -= dt
     if (this.blinkIn < -0.15) this.blinkIn = 2 + Math.random() * 4
     const blink = this.blinkIn < 0 ? Math.sin(-this.blinkIn * Math.PI / .15) : 0
-    const smile = walk ? walk.weight * .13 : !g && f.mode === 'idle' && this.mouth === null ? this.attention * .16 : 0
+    const smile = walk ? this.shy * .08 + walk.glance * .08 + walk.bashful * .24 : !g && f.mode === 'idle' && this.mouth === null ? this.attention * .16 : 0
     const face: Record<Face, number> = { happy: smile, relaxed: 0, sad: 0, surprised: 0, angry: 0, blink }
     for (const [k, v] of Object.entries(pose?.face ?? {}) as [Face, number][]) face[k] = Math.max(face[k], v * w)
     if (f.mode === 'drag') {
@@ -284,7 +297,7 @@ export class Avatar {
     for (const [k, v] of Object.entries(face)) manager?.setValue(k, v)
     manager?.setValue('aa', this.mouth ?? 0)
 
-    this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag', walk?.beat, walk?.wrist)
+    this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag', walk?.beat, walk?.wrist, .32 * this.shy + .58 * (walk?.bashful ?? 0))
     this.vrm.update(dt)
   }
 }
