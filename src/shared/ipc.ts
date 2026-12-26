@@ -12,11 +12,8 @@ export interface Frame {
   y: number
 }
 
-export interface Say {
-  text: string
-  /** Gemini TTS ki WAV; na ho to Windows awaaz */
-  audio?: Uint8Array
-}
+/** text = Windows awaaz se bolo; pcm = Gemini audio ka tukda (first = naya jawab) */
+export type Say = { text: string } | { pcm: Uint8Array; first: boolean }
 
 export interface Bridge {
   loadModel(): Promise<Uint8Array>

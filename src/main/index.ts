@@ -7,7 +7,7 @@ import type { Frame, Result } from '../shared/ipc'
 import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '../shared/companion'
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
 import { gestureFor, GESTURES, parseGesture, type GestureName } from '../shared/gestures'
-import { DEFAULT_STYLE, DEFAULT_VOICE, synthesize, VOICES } from '../shared/voice'
+import { DEFAULT_STYLE, DEFAULT_VOICE, streamSpeech, VOICES } from '../shared/voice'
 import { askAboutScreen, askGemini, transcribe, DEFAULT_MODEL, MAX_TURNS, type Turn } from '../shared/brain'
 
 const W = 260
@@ -90,16 +90,26 @@ async function say(text: string) {
   const mood = gestureFor(text)
   const { voice = DEFAULT_VOICE, voiceStyle = DEFAULT_STYLE } = readSettings()
   const key = loadKey()
-  let audio: Uint8Array | undefined
+  const stale = () => turn !== speakTurn || win.isDestroyed()
+  let started = false
+  const start = () => {
+    started = true
+    hold(Math.min(20, text.length / 12))
+    if (mood) gesture(mood)
+  }
   if (key && voice !== 'windows') {
     try {
-      audio = Buffer.from(await synthesize(text, key, voice, voiceStyle), 'base64')
-    } catch { /* Windows ki awaaz se bol denge */ }
+      await streamSpeech(text, key, (pcm) => {
+        if (stale()) return
+        const first = !started
+        if (first) start()
+        win.webContents.send('pet:say', { pcm, first })
+      }, voice, voiceStyle)
+    } catch { /* neeche Windows ki awaaz */ }
   }
-  if (turn !== speakTurn || win.isDestroyed()) return
-  hold(Math.min(20, text.length / 12))
-  if (mood) gesture(mood)
-  win.webContents.send('pet:say', { text, audio })
+  if (started || stale()) return
+  start()
+  win.webContents.send('pet:say', { text })
 }
 
 // --- Memory (disk par encrypted) ---

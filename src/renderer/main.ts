@@ -22,8 +22,12 @@ const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20)
 const avatar = new Avatar()
 let frame: Frame = { mode: 'idle', facing: 0, cursorX: 0, cursorY: 0, x: 0, y: 0 }
 window.sensei.onFrame((f) => { frame = f })
-const speech = new Speech(avatar)
-window.sensei.onSay(({ text, audio }) => { void speech.say(text, audio) })
+const speech = new Speech()
+window.sensei.onSay((say) => {
+  if ('text' in say) return speech.say(say.text)
+  if (say.first) speech.stop()
+  speech.push(say.pcm)
+})
 window.sensei.onGesture((name) => avatar.play(name))
 addEventListener('dblclick', () => window.sensei.openChat())
 

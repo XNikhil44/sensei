@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GESTURES, gestureFor, parseGesture, weight } from '../src/shared/gestures'
-import { synthesize } from '../src/shared/voice'
+import { streamSpeech } from '../src/shared/voice'
 
 describe('gestures', () => {
   it('har pose mein valid numbers hain', () => {
@@ -23,15 +23,27 @@ describe('gestures', () => {
 })
 
 describe('voice', () => {
-  it('voice aur style ke saath audio maangta hai', async () => {
+  it('stream ke tukde jodkar poore samples deta hai', async () => {
     let sent = ''
-    const spy = (async (_u: unknown, init?: RequestInit) => {
+    let url = ''
+    const event = (bytes: number[]) =>
+      `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: Buffer.from(bytes).toString('base64') } }] } }] })}\r\n\r\n`
+    const all = event([1, 2, 3]) + event([4, 5, 6])
+    const spy = (async (u: unknown, init?: RequestInit) => {
+      url = String(u)
       sent = init!.body as string
-      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: 'UklG' } }] } }] }))
+      return new Response(new ReadableStream({
+        start(c) {
+          // line beech se kati hui aaye tab bhi chale
+          for (const piece of [all.slice(0, 17), all.slice(17)]) c.enqueue(new TextEncoder().encode(piece))
+          c.close()
+        }
+      }))
     }) as typeof fetch
-    await expect(synthesize('hi', 'k', 'Leda', 'cute', spy)).resolves.toBe('UklG')
-    const body = JSON.parse(sent)
-    expect(body.generationConfig.speechConfig.voiceConfig).toEqual({ voice: 'Leda' })
-    expect(body.contents[0].parts[0].speech_metadata).toEqual({ style: 'cute' })
+    const got: number[][] = []
+    await streamSpeech('hi', 'k', (p) => got.push([...p]), 'Leda', 'cute', spy)
+    expect(got).toEqual([[1, 2], [3, 4, 5, 6]])
+    expect(url).toContain(':streamGenerateContent?alt=sse')
+    expect(JSON.parse(sent).generationConfig.speechConfig.voiceConfig).toEqual({ voice: 'Leda' })
   })
 })
