@@ -20,6 +20,8 @@ export interface Pose {
   drop?: number
   /** sirf kamar taskbar par tike, pair neeche latkein */
   seat?: boolean
+  /** taskbar ke neeche wala hissa chhup jaata hai (jhaankna) */
+  sink?: boolean
   /** lete hue gardan kamar se kitni oonchi (metres) */
   rest?: number
   /** poora body tedha (letna), radians */
@@ -139,18 +141,18 @@ const ALL = {
     face: { surprised: 0.6 }, lift: -0.07 }) },
   // baithne/letne ke poses 3/4 ghoom kar, warna saamne se jaangh dikhti hi nahi.
   // drop = avatar body ka sabse neecha hissa taskbar par tika deta hai.
-  // taskbar par baithkar pair jhulana, haath peeche tike hue
+  // taskbar ke kinare seedha baithna: ghutne saath, pindli neeche latakti, haath god mein
   perch: { seconds: 30, pose: (t) => {
-    const a = max(0, sin(t * 3)), b = max(0, -sin(t * 3))
+    const a = max(0, sin(t * 2.6)), b = max(0, -sin(t * 2.6))
     return { bones: {
-      leftUpperLeg: [-1.72, 0, 0.03], rightUpperLeg: [-1.66, 0, -0.03],
-      leftLowerLeg: [0.9 - a * 0.45, 0, 0], rightLowerLeg: [0.85 - b * 0.45, 0, 0],
-      leftFoot: [0.3 - a * 0.3, 0, 0], rightFoot: [0.3 - b * 0.3, 0, 0],
-      leftUpperArm: [0.6, 0, -1.2], rightUpperArm: [0.6, 0, 1.2], leftLowerArm: [0, 0.1, -0.05], rightLowerArm: [0, -0.1, 0.05],
-      leftHand: [0, 0, -0.5], rightHand: [0, 0, 0.5],
-      spine: [-0.14, 0, sin(t * 1.5) * 0.04], chest: [-0.05, 0, 0],
-      head: [0.1, -0.5 + sin(t * 0.5) * 0.15, sin(t * 1.5) * 0.12] },
-      drop: 1, seat: true, turn: 1.0, face: { happy: t % 9 > 6 ? 0.9 : 0, relaxed: 0.5 }, fx: t % 9 > 6 ? 'notes' : undefined }
+      leftUpperLeg: [-1.5, 0, -0.035], rightUpperLeg: [-1.5, 0, 0.035],
+      leftLowerLeg: [1.5 - a * 0.5, 0, 0], rightLowerLeg: [1.5 - b * 0.5, 0, 0],
+      leftFoot: [a * 0.25, 0, 0], rightFoot: [b * 0.25, 0, 0],
+      leftUpperArm: [0, -0.18, -1.25], leftLowerArm: [0, -1.08, -0.6],
+      rightUpperArm: [0, 0.18, 1.25], rightLowerArm: [0, 1.08, 0.6],
+      spine: [0.04, 0, sin(t * 1.4) * 0.035], chest: [0.03, 0, 0],
+      head: [0.03, -0.2 + sin(t * 0.5) * 0.18, sin(t * 1.4) * 0.1] },
+      drop: 1, seat: true, turn: 0.35, face: { happy: t % 9 > 6 ? 0.9 : 0, relaxed: 0.45 }, fx: t % 9 > 6 ? 'notes' : undefined }
   } },
   // ghutnon par baithna (seiza), haath god mein
   floorSit: { seconds: 25, pose: (t) => ({
@@ -169,19 +171,19 @@ const ALL = {
       rightHand: [0, 0, 0.6],
       spine: [0, -0.2, 0.14 + sin(t * 1.6) * 0.012], head: [0, -0.3, -0.16 + sin(t * 0.9) * 0.06] },
     drop: 1, turn: 0.65, face: { relaxed: 0.5, happy: t % 8 > 6 ? 0.8 : 0 } }) },
-  // pet ke bal: dhad taskbar par seedha, sirf sir aur gardan utha hua, thodi haathon par
+  // pet ke bal: baahein taskbar par aage, seena aur sir utha kar dekhti hai, pair hawa mein
   lie: { seconds: 25, pose: (t) => {
     const a = sin(t * 2.4)
     return { bones: {
-      spine: [-0.14, 0, 0], chest: [-0.28 + sin(t * 1.5) * 0.02, 0, 0],
-      neck: [-0.55, 0.3, 0], head: [-0.5, 0.5, sin(t * 0.9) * 0.14],
-      leftUpperArm: [-0.85, -0.94, -0.96], leftLowerArm: [0, -2.38, 0.18],
-      rightUpperArm: [-0.85, 0.94, 0.96], rightLowerArm: [0, 2.38, -0.18],
-      leftUpperLeg: [0.02, 0, 0], rightUpperLeg: [0.02, 0, 0],
-      leftLowerLeg: [1.45 + a * 0.55, 0, 0], rightLowerLeg: [1.45 - a * 0.55, 0, 0],
+      spine: [-0.2, 0, 0], chest: [-0.34 + sin(t * 1.5) * 0.02, 0, 0],
+      neck: [-0.4, 0.35, 0], head: [-0.32, 0.55, 0.08 + sin(t * 0.9) * 0.12],
+      leftUpperArm: [-0.04, -1.21, -0.47], leftLowerArm: [0, -1.69, 1],
+      rightUpperArm: [-0.04, 1.21, 0.47], rightLowerArm: [0, 1.69, -1],
+      leftUpperLeg: [0.02, 0, -0.03], rightUpperLeg: [0.02, 0, 0.03],
+      leftLowerLeg: [1.6 + a * 0.45, 0, -0.14], rightLowerLeg: [1.6 - a * 0.45, 0, 0.14],
       leftFoot: [0.5, 0, 0], rightFoot: [0.5, 0, 0] },
-      drop: 1, rest: 0.19, roll: PI / 2, turn: -1.25, blush: 0.25,
-      face: { happy: t % 8 > 5.5 ? 0.9 : 0, relaxed: 0.5 }, fx: t % 8 > 5.5 ? 'hearts' : undefined }
+      drop: 1, rest: 0.22, roll: PI / 2, turn: -1.2, blush: 0.25,
+      face: { happy: t % 8 > 5.5 ? 0.9 : 0, relaxed: 0.35 }, fx: t % 8 > 5.5 ? 'hearts' : undefined }
   } },
   // usi tarah let kar, sir haathon par; pair dheele
   sleep: { seconds: Infinity, pose: (t) => ({
@@ -192,6 +194,19 @@ const ALL = {
       leftUpperLeg: [0.02, 0, 0], rightUpperLeg: [0.02, 0, 0],
       leftLowerLeg: [0.75, 0, 0], rightLowerLeg: [1.2, 0, 0], leftFoot: [0.6, 0, 0], rightFoot: [0.6, 0, 0] },
     drop: 1, rest: 0.05, roll: PI / 2, turn: -1.2, face: { blink: 1, relaxed: 0.5 }, fx: 'zzz', blush: 0.3 }) },
+  // jhuk kar, ghutnon par haath, tumhe gaur se dekhti hai
+  lean: { seconds: 6, pose: (t) => ({
+    bones: { spine: [0.45, 0, 0], chest: [0.3, 0, 0], neck: [-0.3, -0.25, 0], head: [-0.32, -0.45, 0.16 + sin(t * 2) * 0.08],
+      leftUpperArm: [-0.55, 0, -1.38], leftLowerArm: [0, -0.15, -0.08],
+      rightUpperArm: [-0.55, 0, 1.38], rightLowerArm: [0, 0.15, 0.08],
+      leftUpperLeg: [-0.12, 0, -0.03], rightUpperLeg: [-0.12, 0, 0.03], leftLowerLeg: [0.18, 0, 0], rightLowerLeg: [0.18, 0, 0] },
+    turn: 0.95, face: { happy: t % 3 > 1.8 ? 0.8 : 0 } }) },
+  // taskbar ke peeche chhup kar sirf upar se jhaankna, haath kinare par
+  peek: { seconds: 10, pose: (t) => ({
+    bones: { spine: [0.08, 0, 0], head: [0.06, sin(t * 0.8) * 0.3, 0.22 * sin(t * 1.3)],
+      leftUpperArm: [-0.17, 0.22, -0.92], leftLowerArm: [0, -1.41, -1.07],
+      rightUpperArm: [-0.17, -0.22, 0.92], rightLowerArm: [0, 1.41, 1.07] },
+    sink: true, face: { happy: t % 5 > 3.5 ? 0.8 : 0 } }) },
   blush: { seconds: 3, pose: (t) => ({
     bones: { leftUpperArm: [-0.64, -0.36, -1.31], leftLowerArm: [0, -2.3, 0], rightUpperArm: [-0.64, 0.36, 1.31], rightLowerArm: [0, 2.3, 0],
       head: [0.14, sin(t * 3) * 0.12, 0.14], spine: [0.05, sin(t * 3) * 0.14, 0], leftUpperLeg: [0, 0, -0.04], rightUpperLeg: [0, 0, 0.04] },
@@ -233,8 +248,8 @@ export const weight = (t: number, seconds: number, blend = 0.45) => {
 }
 
 export const IDLE_GESTURES: GestureName[] = ['stretch', 'lookAround', 'think', 'wave', 'shy', 'peace', 'nyan', 'hips', 'giggle', 'twirl', 'yawn', 'heart', 'sway']
-export const CHARM_GESTURES: GestureName[] = ['blush', 'wink', 'chu', 'dance', 'idol']
-export const REST_GESTURES: GestureName[] = ['perch', 'perch', 'floorSit', 'sideSit', 'lie']
+export const CHARM_GESTURES: GestureName[] = ['blush', 'wink', 'chu', 'dance', 'idol', 'lean']
+export const REST_GESTURES: GestureName[] = ['perch', 'perch', 'perch', 'floorSit', 'sideSit', 'lie', 'peek']
 
 /** khali baithe kya kare: zyadatar chhote gesture, kabhi adaa/dance, kabhi aaram */
 export function pickIdle(rand: () => number = Math.random): GestureName {
@@ -258,6 +273,8 @@ const COMMANDS: [RegExp, GestureName][] = [
   [/^(?:utho|khadi ho jao|jaag jao|stand up)$/i, 'nod'],
   [/^(?:wink)(?: karo| maaro)?$/i, 'wink'],
   [/^(?:sharmao|blush(?: karo)?)$/i, 'blush'],
+  [/^(?:jhuko|jhuk(?: kar|ke) dekho)$/i, 'lean'],
+  [/^(?:peek(?: karo)?|jhaanko|jhanko|jhaank(?: kar|ke) dekho)$/i, 'peek'],
   [/^(?:flying kiss|chu)(?: do| karo)?$/i, 'chu'],
   [/^(?:jhoomo|sway)(?: karo)?$/i, 'sway'],
   [/^(?:idol dance)(?: karo| dikhao)?$/i, 'idol'],

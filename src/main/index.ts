@@ -127,8 +127,10 @@ function life(dt: number, cursor: { x: number; y: number }) {
     }
   }
 
-  const sitting = !!doing && pet.mode === 'idle' && !grab && !!GESTURES[doing.name].pose(0).drop
-  seat += ((sitting ? taskbarHeight() : 0) - seat) * (1 - Math.exp(-dt * 3.5))
+  const now = doing && pet.mode === 'idle' && !grab ? GESTURES[doing.name].pose(0) : null
+  // jhaankte waqt itna neeche ki kamar se upar hi dikhe
+  const target = now?.sink ? H * 0.45 : now?.drop ? taskbarHeight() : 0
+  seat += (target - seat) * (1 - Math.exp(-dt * 3.5))
 }
 
 let speakTurn = 0

@@ -56,7 +56,7 @@ Khud bhi: idle gestures, sochna, girne par land, 3 minute cursor na hile to so j
 ## Apni marzi ki harkatein
 Kabhi taskbar par baithkar pair jhulati hai, zameen par baithti ya letti hai, dance aur ada dikhati hai.
 3 minute mouse na hile to let kar so jaati hai. Commands: `baitho`, `neeche baitho`, `side mein baitho`,
-`let jao`, `utho`, `wink karo`, `sharmao`, `flying kiss`, `jhoomo`, `idol dance`.
+`let jao`, `utho`, `jhuk kar dekho`, `jhaanko`, `wink karo`, `sharmao`, `flying kiss`, `jhoomo`, `idol dance`.
 
 ## Awaaz
 Tray > Awaaz. Default Gemini TTS ki `Leda` voice (anime style). API key na ho ya TTS fail ho to

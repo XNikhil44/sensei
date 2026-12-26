@@ -51,6 +51,8 @@ function fitCamera() {
 // Khali jagah par click neeche wali app tak jaye: cursor ke pixel ka alpha dekho
 const pixel = new Uint8Array(4)
 let clickThrough: boolean | null = null
+/** jhaankte waqt neeche ke itne pixel chhupe hain */
+let hidden = 0
 let pressedAt: number | null = null
 
 function updateClickThrough() {
@@ -58,7 +60,7 @@ function updateClickThrough() {
   const ratio = renderer.getPixelRatio()
   const { cursorX: x, cursorY: y } = frame
   let solid = pressedAt !== null
-  if (!solid && x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) {
+  if (!solid && x >= 0 && y >= 0 && x < innerWidth && y < innerHeight - hidden) {
     gl.readPixels(Math.floor(x * ratio), gl.drawingBufferHeight - 1 - Math.floor(y * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
     solid = pixel[3] > 20
   }
@@ -131,6 +133,12 @@ async function start() {
       lastBusy = busy
     }
     renderer.render(scene, camera)
+    // taskbar ki oonchai se kaafi zyada neeche hai to wo jhaank rahi hai
+    const cut = frame.dip > 90 ? frame.dip : 0
+    if (cut !== hidden) {
+      hidden = cut
+      renderer.domElement.style.clipPath = cut ? `inset(0 0 ${cut}px 0)` : ''
+    }
     const { tilt, facing } = avatar.head(headPos)
     effects.update(step, {
       x: ((headPos.x - camera.left) / (camera.right - camera.left)) * innerWidth,
