@@ -342,19 +342,18 @@ export class Avatar {
     if (pose?.drop) {
       const floor = f.dip * (this.height * VIEW_SCALE) / viewH // taskbar ka upari kinara
       // poore transition mein body taskbar par tiki rahe, hawa mein na tairey
-      this.ground(1, floor, pose.seat && f.dip > 20 ? w : 0)
-      if (pose.rest) this.level(tipping * ease)
+      this.ground(1, floor, pose.seat && f.dip > 20 ? w : 0, tipping < 0.5 || pose.rest === undefined)
+      if (pose.rest !== undefined) this.level(pose.rest, tipping * ease)
     }
   }
 
-  /** kohni aur kamar ek hi satah par, warna ek hawa mein latakta hai */
-  private level(k: number) {
+  /** kamar taskbar par aur gardan us se `height` oonchi: dhad lagbhag seedha lete */
+  private level(height: number, k: number) {
     this.root.updateMatrixWorld(true)
     const at = (name: VRMHumanBoneName, out: THREE.Vector3) => this.vrm.humanoid.getRawBoneNode(name)!.getWorldPosition(out)
-    const front = at('leftLowerArm', this.point)
-    if (at('rightLowerArm', this.neckPoint).y < front.y) front.copy(this.neckPoint)
+    const front = at('neck', this.point)
     const hips = at('hips', this.neckPoint)
-    const gap = (front.y - 0.04) - (hips.y - 0.1)
+    const gap = front.y - hips.y - height
     this.tip = THREE.MathUtils.clamp(this.tip + Math.atan2(gap, Math.abs(front.x - hips.x)) * k, -0.3, 0.45)
   }
 
@@ -369,7 +368,7 @@ export class Avatar {
    * Body ko taskbar ke kinare (floor) par tikao, kisi bhi model mein.
    * seat 0 = sabse neecha hissa tike; 1 = sirf kamar (aur kohni), pair neeche latkein.
    */
-  private ground(k: number, floor: number, seat: number) {
+  private ground(k: number, floor: number, seat: number, arms: boolean) {
     this.root.updateMatrixWorld(true)
     const radius: [VRMHumanBoneName, number][] = [
       ['head', floor > 0 ? 0.11 : 0.19], ['chest', 0.12], ['hips', 0.11],
@@ -381,7 +380,8 @@ export class Avatar {
     let seatLow = Infinity
     for (const [name, r] of radius) {
       const node = this.vrm.humanoid.getRawBoneNode(name)
-      if (!node) continue
+      // lete hue baahein taskbar ke aage ja sakti hain; dhad neeche tikni chahiye
+      if (!node || (!arms && /Arm|Hand/.test(name))) continue
       if (name === 'head') this.skull(this.point)
       else node.getWorldPosition(this.point)
       low = Math.min(low, this.point.y - r)
