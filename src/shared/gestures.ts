@@ -4,11 +4,14 @@ export type Bone =
   | 'spine' | 'chest' | 'neck' | 'head'
   | 'leftUpperArm' | 'rightUpperArm' | 'leftLowerArm' | 'rightLowerArm' | 'leftHand' | 'rightHand'
   | 'leftUpperLeg' | 'rightUpperLeg' | 'leftLowerLeg' | 'rightLowerLeg'
-export type Face = 'happy' | 'relaxed' | 'surprised' | 'sad' | 'blink'
+export type Hand = 'fist' | 'peace'
+export type Face = 'happy' | 'relaxed' | 'surprised' | 'sad' | 'angry' | 'blink'
 
 export interface Pose {
   bones: Partial<Record<Bone, V3>>
   face?: Partial<Record<Face, number>>
+  left?: Hand
+  right?: Hand
   /** poore body ki uchhaal (metres) aur ghumav (radians) */
   lift?: number
   turn?: number
@@ -65,6 +68,57 @@ const ALL = {
       spine: [0.06, sin(t * 4) * 0.12, 0], leftUpperLeg: [0, 0, -0.04], rightUpperLeg: [0, 0, 0.04] },
     face: { happy: 0.6 } }) },
   bow: { seconds: 2, pose: () => ({ bones: { spine: [0.35, 0, 0], chest: [0.2, 0, 0], head: [0.15, 0, 0] }, face: { relaxed: 1 } }) },
+  peace: { seconds: 2.6, pose: (t) => ({
+    bones: { rightUpperArm: [-0.6, -0.18, 1.14], rightLowerArm: [0, 2.37, 0.05], head: [0, 0, 0.2 + sin(t * 5) * 0.03],
+      spine: [0, 0, 0.07], leftUpperArm: [0, 0, -1.1] },
+    right: 'peace', face: { happy: 1 } }) },
+  nyan: { seconds: 3, pose: (t) => {
+    const paw = sin(t * 8) * 0.12
+    return { bones: {
+      leftUpperArm: [-0.26, 0, -1.39], leftLowerArm: [0, -2.42 + paw, 0], rightUpperArm: [-0.26, 0, 1.39], rightLowerArm: [0, 2.42 + paw, 0],
+      head: [0, 0, sin(t * 4) * 0.18], spine: [0, 0, -sin(t * 4) * 0.06] },
+      left: 'fist', right: 'fist', face: { happy: 1 }, lift: abs(sin(t * 8)) * 0.012 }
+  } },
+  heart: { seconds: 2.8, pose: (t) => ({
+    bones: { leftUpperArm: [0, -0.36, 0.97], leftLowerArm: [0, -1.4, 1.37], rightUpperArm: [0, 0.36, -0.97], rightLowerArm: [0, 1.4, -1.37],
+      head: [0, 0, sin(t * 3) * 0.14], spine: [0, 0, sin(t * 3) * 0.07] },
+    face: { happy: 1 } }) },
+  hips: { seconds: 2.8, pose: (t) => ({
+    bones: { leftUpperArm: [0.14, 0, -0.73], leftLowerArm: [0, -1.98, -1.28], rightUpperArm: [0.14, 0, 0.73], rightLowerArm: [0, 1.98, 1.28],
+      head: [-0.05, 0, sin(t * 2.5) * 0.1], spine: [0, 0, 0.05] },
+    left: 'fist', right: 'fist', face: { relaxed: 0.7 } }) },
+  pout: { seconds: 2.8, pose: (t) => ({
+    bones: { leftUpperArm: [0.14, 0, -0.73], leftLowerArm: [0, -1.98, -1.28], rightUpperArm: [0.14, 0, 0.73], rightLowerArm: [0, 1.98, 1.28],
+      head: [-0.1, t < 1.6 ? 0.45 : 0, -0.08], spine: [-0.03, 0.12, 0] },
+    left: 'fist', right: 'fist', face: { angry: 0.8 } }) },
+  stomp: { seconds: 2.2, pose: (t) => {
+    const step = max(0, sin(t * 11))
+    return { bones: {
+      leftUpperArm: [0.2, 0, -1.05], rightUpperArm: [0.2, 0, 1.05], rightUpperLeg: [-step * 0.6, 0, 0], rightLowerLeg: [step * 1.1, 0, 0],
+      head: [0.1, sin(t * 7) * 0.12, 0], spine: [0.08, 0, 0] },
+      left: 'fist', right: 'fist', face: { angry: 1 }, lift: step * 0.012 }
+  } },
+  giggle: { seconds: 2.4, pose: (t) => ({
+    bones: { rightUpperArm: [-0.68, 0.25, 1.37], rightLowerArm: [0, 2.41, 0.22], head: [0.08, 0, 0.14],
+      spine: [0.07 + abs(sin(t * 12)) * 0.04, 0, 0] },
+    face: { happy: 1 }, lift: abs(sin(t * 12)) * 0.01 }) },
+  hide: { seconds: 2.6, pose: (t) => ({
+    bones: { leftUpperArm: [-0.64, -0.36, -1.31], leftLowerArm: [0, -2.39, 0], rightUpperArm: [-0.64, 0.36, 1.31], rightLowerArm: [0, 2.39, 0],
+      head: [0.2, 0, 0], spine: [0.1, sin(t * 5) * 0.14, 0] },
+    face: { happy: 0.5 } }) },
+  twirl: { seconds: 1.8, pose: (t) => {
+    const k = min(1, t / 1.5)
+    return { bones: { leftUpperArm: [0, 0, -0.45], rightUpperArm: [0, 0, 0.45], head: [0, 0, 0.14] },
+      face: { happy: 1 }, turn: k * k * (3 - 2 * k) * 2 * PI, lift: sin(k * PI) * 0.06 }
+  } },
+  yawn: { seconds: 3.2, pose: () => ({
+    bones: { rightUpperArm: [-0.68, 0.25, 1.37], rightLowerArm: [0, 2.41, 0.22], leftUpperArm: [0, 0, 0.5], leftLowerArm: [0, -0.3, 0.9],
+      head: [-0.2, 0, 0.08], spine: [-0.07, 0, 0] },
+    face: { blink: 1, surprised: 0.4 } }) },
+  dizzy: { seconds: 3, pose: (t) => ({
+    bones: { head: [sin(t * 5) * 0.2, 0, sin(t * 5 + PI / 2) * 0.25], spine: [sin(t * 3) * 0.07, 0, sin(t * 3 + PI / 2) * 0.12],
+      leftUpperArm: [0, 0, -0.85], rightUpperArm: [0, 0, 0.85] },
+    face: { sad: 0.8, blink: 0.6 } }) },
   lookAround: { seconds: 3.5, pose: (t) => ({ bones: { head: [0, sin(t * 1.8) * 0.6, 0], chest: [0, sin(t * 1.8) * 0.12, 0] } }) },
   land: { seconds: 0.5, pose: () => ({
     bones: { leftUpperLeg: [-0.6, 0, 0], rightUpperLeg: [-0.6, 0, 0], leftLowerLeg: [1.1, 0, 0], rightLowerLeg: [1.1, 0, 0],
@@ -81,7 +135,7 @@ export const GESTURES: Record<GestureName, Gesture> = ALL
 /** shuru aur ant mein smooth */
 export const weight = (t: number, seconds: number) => max(0, min(1, t / 0.25, (seconds - t) / 0.25))
 
-export const IDLE_GESTURES: GestureName[] = ['stretch', 'lookAround', 'think', 'wave', 'shy']
+export const IDLE_GESTURES: GestureName[] = ['stretch', 'lookAround', 'think', 'wave', 'shy', 'peace', 'nyan', 'hips', 'giggle', 'twirl', 'yawn', 'heart']
 
 const COMMANDS: [RegExp, GestureName][] = [
   [/^(?:dance|nach|naacho|nacho)(?: karo| karke dikhao| dikhao)?$/i, 'dance'],
@@ -90,7 +144,14 @@ const COMMANDS: [RegExp, GestureName][] = [
   [/^(?:jump|cheer|kudo)(?: karo)?$/i, 'cheer'],
   [/^(?:stretch|angdai)(?: karo| lo)?$/i, 'stretch'],
   [/^(?:bow|namaste|jhuko)(?: karo)?$/i, 'bow'],
-  [/^(?:so jao|sleep)$/i, 'sleep']
+  [/^(?:so jao|sleep)$/i, 'sleep'],
+  [/^(?:peace|v sign|victory)(?: karo| dikhao)?$/i, 'peace'],
+  [/^(?:nyan|meow|billi bano)(?: karo)?$/i, 'nyan'],
+  [/^(?:heart|dil)(?: banao| dikhao)?$/i, 'heart'],
+  [/^(?:twirl|gol ghumo|ghoomo)(?: karo)?$/i, 'twirl'],
+  [/^(?:hide|chhup jao)$/i, 'hide'],
+  [/^(?:pout|gussa(?: karo| dikhao)?)$/i, 'stomp'],
+  [/^(?:hasso|giggle)$/i, 'giggle']
 ]
 
 /** "dance karo" jaise seedhe commands */

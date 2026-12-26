@@ -41,6 +41,13 @@ Mic ki awaaz bhi text banane ke liye Gemini ko jaati hai.
 `dance karo`, `wave karo`, `taali bajao`, `jump karo`, `stretch karo`, `namaste`, `so jao`.
 Khud bhi: idle gestures, sochna, girne par land, 3 minute cursor na hile to so jaana.
 
+## Chhoona aur uthana
+- Pakad kar hilao: hip se uthti hai, gravity se jhoolti hai, gussa karti hai
+- Sir par tap: headpat; body par tap: poke; baar baar tap: naraaz
+- Zor se phenko: chakkar aate hain
+- `peace`, `nyan`, `dil banao`, `gol ghumo`, `chhup jao`, `gussa karo`, `hasso`
+- Tray > `Chup raho` se dialogues band. Dialogues ki awaaz pehli baar ke baad PC par cache rehti hai.
+
 ## Awaaz
 Tray > Awaaz. Default Gemini TTS ki `Leda` voice (anime style). API key na ho ya TTS fail ho to
 Windows ki awaaz. Gemini awaaz ke liye Shushi ka har jawab (saved memory wale bhi) Google ko jaata hai.

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, shell, Tray } from 'electron'
 import { execFile } from 'node:child_process'
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createPet, release, step, type Area, type Pet } from '../shared/pet'
 import type { Frame, Result } from '../shared/ipc'
@@ -8,6 +9,7 @@ import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '..
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
 import { gestureFor, GESTURES, parseGesture, type GestureName } from '../shared/gestures'
 import { DEFAULT_STYLE, DEFAULT_VOICE, streamSpeech, VOICES } from '../shared/voice'
+import { pokeEvent, react, type Event } from '../shared/reactions'
 import { askAboutScreen, askGemini, transcribe, DEFAULT_MODEL, MAX_TURNS, type Turn } from '../shared/brain'
 
 const W = 260
@@ -16,11 +18,11 @@ const H = 420
 let win: BrowserWindow
 let tray: Tray
 let pet: Pet
-let grab: { dx: number; dy: number } | null = null
+let grab: { dx: number; dy: number; toX: number; toY: number } | null = null
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json')
 
-function readSettings(): { model?: string; geminiModel?: string; key?: string; voice?: string; voiceStyle?: string } {
+function readSettings(): { model?: string; geminiModel?: string; key?: string; voice?: string; voiceStyle?: string; quiet?: boolean } {
   try { return JSON.parse(readFileSync(settingsFile(), 'utf8')) } catch { return {} }
 }
 
@@ -85,9 +87,10 @@ function gesture(name: GestureName) {
 }
 
 let speakTurn = 0
-async function say(text: string) {
+async function say(text: string, opts: { cache?: boolean; gesture?: GestureName | null } = {}) {
   const turn = ++speakTurn
-  const mood = gestureFor(text)
+  const mood = opts.gesture !== undefined ? opts.gesture : gestureFor(text)
+  win.webContents.send('pet:bubble', text)
   const { voice = DEFAULT_VOICE, voiceStyle = DEFAULT_STYLE } = readSettings()
   const key = loadKey()
   const stale = () => turn !== speakTurn || win.isDestroyed()
@@ -97,19 +100,62 @@ async function say(text: string) {
     hold(Math.min(20, text.length / 12))
     if (mood) gesture(mood)
   }
+  // fixed dialogues ki awaaz ek baar bankar PC par rakh lete hain: agli baar turant, bina quota
+  const file = opts.cache
+    ? join(app.getPath('userData'), 'voice', `${createHash('sha1').update(`${voice}|${voiceStyle}|${text}`).digest('hex')}.pcm`)
+    : null
+  if (file && voice !== 'windows' && existsSync(file)) {
+    start()
+    win.webContents.send('pet:say', { pcm: readFileSync(file), first: true })
+    return
+  }
   if (key && voice !== 'windows') {
+    const chunks: Uint8Array[] = []
     try {
       await streamSpeech(text, key, (pcm) => {
+        chunks.push(pcm)
         if (stale()) return
         const first = !started
         if (first) start()
         win.webContents.send('pet:say', { pcm, first })
       }, voice, voiceStyle)
+      if (file) {
+        mkdirSync(join(app.getPath('userData'), 'voice'), { recursive: true })
+        writeFileSync(file, Buffer.concat(chunks))
+      }
     } catch { /* neeche Windows ki awaaz */ }
   }
   if (started || stale()) return
   start()
   win.webContents.send('pet:say', { text })
+}
+
+// --- Reactions (uthane, chhoone, akele baithne par) ---
+let impact = 0
+let pokes: number[] = []
+let lastLine = ''
+let lastSpoke = 0
+
+/** Gesture aur bubble turant; awaaz har 2.5s mein ek se zyada nahi. */
+function reaction(event: Event, delay = 0) {
+  const { line, gesture: move } = react(event, lastLine)
+  lastLine = line
+  setTimeout(() => {
+    if (win.isDestroyed()) return
+    if (move && pet.mode === 'idle') gesture(move)
+    const now = Date.now()
+    if (readSettings().quiet || (now - lastSpoke < 2500 && event !== 'hardLand')) return
+    lastSpoke = now
+    void say(line, { cache: true, gesture: null })
+  }, delay * 1000)
+}
+
+/** kabhi kabhi khud se kuch bolti hai; focus timer ke waqt chup */
+function chatter() {
+  setTimeout(() => {
+    if (!memory.focus && !chatWin && pet.mode === 'idle' && !readSettings().quiet) reaction('idle')
+    chatter()
+  }, (4 + Math.random() * 4) * 60_000)
 }
 
 // --- Memory (disk par encrypted) ---
@@ -269,6 +315,8 @@ function createTray() {
       }
     })) },
     { label: 'Dance', click: () => gesture('dance') },
+    { label: 'Chup raho (dialogues band)', type: 'checkbox', checked: !!readSettings().quiet,
+      click: (item) => writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), quiet: item.checked })) },
     { type: 'separator' },
     { label: 'Band karo', click: () => app.quit() }
   ]))
@@ -283,27 +331,47 @@ function loop() {
     last = now
     const cursor = screen.getCursorScreenPoint()
     if (grab) {
+      // pakad jhatke se nahi, thodi der mein hip par aati hai
+      const k = 1 - Math.exp(-dt * 14)
+      grab.dx += (grab.toX - grab.dx) * k
+      grab.dy += (grab.toY - grab.dy) * k
       const x = cursor.x - grab.dx
       const y = cursor.y - grab.dy
-      if (dt > 0) pet = { ...pet, vx: (x - pet.x) / dt, vy: (y - pet.y) / dt }
+      if (dt > 0) pet = { ...pet, vx: pet.vx * 0.6 + ((x - pet.x) / dt) * 0.4, vy: pet.vy * 0.6 + ((y - pet.y) / dt) * 0.4 }
       pet = { ...pet, x, y }
     } else {
+      const before = pet
       pet = step(pet, dt, area())
+      if (before.mode === 'fall') {
+        impact = Math.max(impact, Math.abs(before.vy))
+        if (pet.mode === 'idle') {
+          reaction(impact > 1100 ? 'hardLand' : 'softLand', 0.6)
+          impact = 0
+        }
+      }
     }
     const x = Math.round(pet.x)
     const y = Math.round(pet.y)
     win.setBounds({ x, y, width: W, height: H })
-    const frame: Frame = { mode: pet.mode, facing: pet.facing, cursorX: cursor.x - x, cursorY: cursor.y - y, x, y }
+    const frame: Frame = { mode: pet.mode, facing: pet.facing, cursorX: cursor.x - x, cursorY: cursor.y - y, x, y, vx: pet.vx, vy: pet.vy }
     win.webContents.send('pet:frame', frame)
   }, 16)
 }
 
 ipcMain.handle('model:load', () => readFileSync(modelPath()))
 ipcMain.on('window:click-through', (_e, on: boolean) => win.setIgnoreMouseEvents(on, { forward: true }))
-ipcMain.on('drag:start', () => {
+ipcMain.on('drag:start', (_e, hipY: unknown) => {
   const c = screen.getCursorScreenPoint()
-  grab = { dx: c.x - pet.x, dy: c.y - pet.y }
+  const toY = typeof hipY === 'number' && hipY > 0 && hipY < H ? hipY : H / 2
+  grab = { dx: c.x - pet.x, dy: c.y - pet.y, toX: W / 2, toY }
   pet = { ...pet, mode: 'drag', facing: 0, vx: 0, vy: 0 }
+  impact = 0
+  reaction('pickup')
+})
+ipcMain.on('pet:poke', (_e, part: unknown) => {
+  const next = pokeEvent(pokes, Date.now(), part === 'head' ? 'head' : 'body')
+  pokes = next.times
+  reaction(next.event)
 })
 ipcMain.on('drag:end', () => {
   if (!grab) return
@@ -319,6 +387,7 @@ else app.whenReady().then(() => {
   loadMemory()
   loop()
   setInterval(checkTimer, 1000)
+  chatter()
 })
 
 app.on('window-all-closed', () => app.quit())

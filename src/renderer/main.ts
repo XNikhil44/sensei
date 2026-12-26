@@ -20,7 +20,7 @@ scene.add(sun)
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20)
 const avatar = new Avatar()
-let frame: Frame = { mode: 'idle', facing: 0, cursorX: 0, cursorY: 0, x: 0, y: 0 }
+let frame: Frame = { mode: 'idle', facing: 0, cursorX: 0, cursorY: 0, x: 0, y: 0, vx: 0, vy: 0 }
 window.sensei.onFrame((f) => { frame = f })
 const speech = new Speech()
 window.sensei.onSay((say) => {
@@ -63,21 +63,48 @@ function updateClickThrough() {
   }
 }
 
+// Halka tap = poke; pakad kar hilaya ya der tak dabaya = uthana
+let press: { x: number; y: number; partY: number; timer: number; dragging: boolean } | null = null
+
+/** world height ko window ke pixel mein */
+const screenY = (height: number) => ((camera.top - height) / (camera.top - camera.bottom)) * innerHeight
+
+function lift() {
+  if (!press || press.dragging) return
+  press.dragging = true
+  clearTimeout(press.timer)
+  window.sensei.dragStart(screenY(avatar.hipHeight))
+}
+
 addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return
   pressedAt = performance.now()
   document.body.setPointerCapture(e.pointerId)
-  window.sensei.dragStart()
+  press = { x: e.screenX, y: e.screenY, partY: e.clientY, timer: window.setTimeout(lift, 250), dragging: false }
+})
+addEventListener('pointermove', (e) => {
+  if (press && Math.hypot(e.screenX - press.x, e.screenY - press.y) > 6) lift()
 })
 function endPress() {
-  if (pressedAt === null) return
-  if (performance.now() - pressedAt < 220) avatar.play((['wave', 'shy', 'cheer'] as const)[Math.floor(Math.random() * 3)])
+  if (!press) return
+  clearTimeout(press.timer)
+  if (press.dragging) window.sensei.dragEnd()
+  else window.sensei.poke(press.partY < screenY(avatar.neckHeight) ? 'head' : 'body')
+  press = null
   pressedAt = null
-  window.sensei.dragEnd()
 }
 addEventListener('pointerup', endPress)
 addEventListener('pointercancel', endPress)
 addEventListener('blur', endPress)
+
+const bubble = document.getElementById('bubble')!
+let bubbleTimer = 0
+window.sensei.onBubble((text) => {
+  bubble.textContent = text
+  bubble.classList.add('show')
+  clearTimeout(bubbleTimer)
+  bubbleTimer = window.setTimeout(() => bubble.classList.remove('show'), Math.min(12_000, 1800 + text.length * 70))
+})
 
 async function start() {
   await avatar.load(await window.sensei.loadModel())

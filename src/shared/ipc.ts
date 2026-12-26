@@ -10,6 +10,9 @@ export interface Frame {
   /** window ki screen position */
   x: number
   y: number
+  /** window ki speed (pixels/s), jhoolne ke liye */
+  vx: number
+  vy: number
 }
 
 /** text = Windows awaaz se bolo; pcm = Gemini audio ka tukda (first = naya jawab) */
@@ -19,7 +22,10 @@ export interface Bridge {
   loadModel(): Promise<Uint8Array>
   onFrame(cb: (f: Frame) => void): void
   setClickThrough(on: boolean): void
-  dragStart(): void
+  /** hipY = window mein hip kitne pixel neeche hai */
+  dragStart(hipY: number): void
+  poke(part: 'head' | 'body'): void
+  onBubble(cb: (text: string) => void): void
   dragEnd(): void
   openChat(): void
   onSay(cb: (say: Say) => void): void

@@ -6,10 +6,16 @@
     <style>
       html, body { margin: 0; overflow: hidden; background: transparent; user-select: none; }
       canvas { display: block; }
+      #bubble { position: fixed; top: 4px; left: 50%; transform: translateX(-50%) scale(0.7); width: max-content; max-width: 236px;
+        padding: 6px 10px; border-radius: 14px; border: 2px solid #ff8fc7; background: #fff; color: #333; font: 12px 'Segoe UI', sans-serif;
+        text-align: center; pointer-events: none; opacity: 0; transition: opacity .15s, transform .2s cubic-bezier(.3,1.8,.5,1);
+        display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+      #bubble.show { opacity: 1; transform: translateX(-50%) scale(1); }
       #error { position: fixed; inset: auto 8px 8px; font: 12px sans-serif; background: #fff; color: #b00; padding: 6px; display: none; }
     </style>
   </head>
   <body>
+    <div id="bubble"></div>
     <div id="error"></div>
     <script type="module" src="./main.ts"></script>
   </body>
