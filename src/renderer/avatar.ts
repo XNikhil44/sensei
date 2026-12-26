@@ -44,6 +44,8 @@ export class Avatar {
   blush = 0
   private current = new Map<Bone, THREE.Euler>()
   private lift = 0
+  private lieTurn = 0
+  private point = new THREE.Vector3()
   private look = new THREE.Object3D()
   /** hip ke around jhoolne ke liye */
   private pivot = new THREE.Group()
@@ -272,14 +274,18 @@ export class Avatar {
     const turn = 1 - Math.exp(-dt * (walk ? 14 : 10))
     this.turnTarget += (f.facing * WALK_YAW - this.turnTarget) * turn
     this.yaw += (this.turnTarget - this.yaw) * turn
-    this.root.rotation.y = this.yaw + (pose?.turn ?? 0)
-    const sit = (pose?.drop ?? 0) * -(this.hipHeight - 0.32)
-    this.lift = walk ? -walk.drop : this.lift + (((pose?.lift ?? 0) + sit) * w - this.lift) * ease
+    // lete hue ghumav pivot ke andar lagta hai, taaki body screen ke samaantar hi jhuke
+    const lying = !!pose?.roll || Math.abs(this.roll) > 0.05
+    this.root.rotation.y = this.yaw + (lying ? 0 : (pose?.turn ?? 0))
+    this.lieTurn += ((pose?.roll ? (pose.turn ?? 0) : 0) * w - this.lieTurn) * (1 - Math.exp(-dt * 6))
+    // baithte/lette waqt lift neeche ground() tay karta hai
+    if (walk) this.lift = -walk.drop
+    else if (!pose?.drop) this.lift += ((pose?.lift ?? 0) * w - this.lift) * ease
     this.root.position.y = this.lift
     this.lateral = walk ? walk.sway : this.lateral * (1 - ease)
     this.inner.position.x = this.lateral
     this.roll += ((pose?.roll ?? 0) * w - this.roll) * (1 - Math.exp(-dt * 6))
-    this.pivot.rotation.z = this.pendulum.angle + this.roll
+    this.pivot.rotation.set(0, this.lieTurn, this.pendulum.angle + this.roll, 'ZYX')
     this.fx = pose?.fx && w > 0.5 ? pose.fx : null
     this.blush += ((pose?.blush ?? 0) * w - this.blush) * ease
 
@@ -306,5 +312,23 @@ export class Avatar {
 
     this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag', walk?.beat, walk?.wrist, Math.max(this.blush, .32 * this.shy + .58 * (walk?.bashful ?? 0)))
     this.vrm.update(dt)
+    if (pose?.drop) this.ground(w * ease)
+  }
+
+  /** body ka sabse neecha hissa taskbar (y = 0) par lao, kisi bhi model mein */
+  private ground(k: number) {
+    this.root.updateMatrixWorld(true)
+    const radius: [VRMHumanBoneName, number][] = [
+      ['head', 0.19], ['chest', 0.12], ['hips', 0.11],
+      ['leftLowerLeg', 0.05], ['rightLowerLeg', 0.05], ['leftHand', 0.02], ['rightHand', 0.02],
+      ['leftFoot', this.leg.ankleHeight], ['rightFoot', this.leg.ankleHeight], ['leftToes', 0.015], ['rightToes', 0.015]
+    ]
+    let low = Infinity
+    for (const [name, r] of radius) {
+      const node = this.vrm.humanoid.getRawBoneNode(name)
+      if (node) low = Math.min(low, node.getWorldPosition(this.point).y - r)
+    }
+    this.lift -= low * k
+    this.root.position.y = this.lift
   }
 }

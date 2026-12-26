@@ -114,7 +114,6 @@ async function start() {
   await avatar.load(await window.sensei.loadModel())
   scene.add(avatar.root)
   fitCamera()
-  window.sensei.metrics(screenY(avatar.hipHeight))
   let last = performance.now()
   let lastBusy: boolean | null = null
   renderer.setAnimationLoop((now) => {

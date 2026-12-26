@@ -16,7 +16,7 @@ export interface Pose {
   /** poore body ki uchhaal (metres) aur ghumav (radians) */
   lift?: number
   turn?: number
-  /** 1 = hips zameen tak (baithna/letna) */
+  /** 1 = baithna/letna: body zameen par tiki rahe */
   drop?: number
   /** poora body tedha (letna), radians */
   roll?: number
@@ -32,13 +32,6 @@ export interface Gesture {
 }
 
 const { sin, abs, PI, min, max } = Math
-
-/** ladkiyon wale baithne ke style: pair peeche mude hue */
-const kneel = (side: number, t: number): Partial<Record<Bone, V3>> => ({
-  leftUpperLeg: [-1.45, side * 0.35, 0.12], rightUpperLeg: [-1.45, side * 0.35, -0.12],
-  leftLowerLeg: [2.55, 0, side * 0.25], rightLowerLeg: [2.55, 0, side * 0.25],
-  spine: [0.04 + sin(t * 1.6) * 0.012, -side * 0.2, side * 0.08], head: [0, -side * 0.1, -side * 0.12 + sin(t * 0.9) * 0.06]
-})
 
 const ALL = {
   wave: { seconds: 2.4, pose: (t) => ({
@@ -140,34 +133,53 @@ const ALL = {
     bones: { leftUpperLeg: [-0.6, 0, 0], rightUpperLeg: [-0.6, 0, 0], leftLowerLeg: [1.1, 0, 0], rightLowerLeg: [1.1, 0, 0],
       spine: [0.25, 0, 0], leftUpperArm: [0, 0, -0.8], rightUpperArm: [0, 0, 0.8] },
     face: { surprised: 0.6 }, lift: -0.07 }) },
-  // taskbar par baith kar pair jhulana
+  // baithne/letne ke poses 3/4 ghoom kar, warna saamne se jaangh dikhti hi nahi.
+  // drop = avatar body ka sabse neecha hissa taskbar par tika deta hai.
+  // taskbar par baithkar pair jhulana, haath peeche tike hue
   perch: { seconds: 30, pose: (t) => {
-    const a = sin(t * 3.2), b = sin(t * 3.2 + PI)
+    const a = max(0, sin(t * 3)), b = max(0, -sin(t * 3))
     return { bones: {
-      leftUpperLeg: [-1.45, 0, 0.05], rightUpperLeg: [-1.45, 0, -0.05],
-      leftLowerLeg: [1.35 + a * 0.4, 0, 0], rightLowerLeg: [1.35 + b * 0.4, 0, 0],
-      leftFoot: [a * 0.25, 0, 0], rightFoot: [b * 0.25, 0, 0],
-      leftUpperArm: [0.25, 0, -1.05], rightUpperArm: [0.25, 0, 1.05], leftLowerArm: [0, -0.15, -0.1], rightLowerArm: [0, 0.15, 0.1],
-      spine: [-0.06, 0, sin(t * 1.6) * 0.05], head: [0, sin(t * 0.5) * 0.25, sin(t * 1.6) * 0.14] },
-      turn: -0.35, face: { happy: t % 9 > 6 ? 0.9 : 0, relaxed: 0.5 }, fx: t % 9 > 6 ? 'notes' : undefined }
+      leftUpperLeg: [-2.05 - a * 0.1, 0, 0.03], rightUpperLeg: [-1.95 - b * 0.1, 0, -0.03],
+      leftLowerLeg: [1.75 - a * 0.85, 0, 0], rightLowerLeg: [1.55 - b * 0.85, 0, 0],
+      leftFoot: [0.25 - a * 0.4, 0, 0], rightFoot: [0.25 - b * 0.4, 0, 0],
+      leftUpperArm: [0.6, 0, -1.2], rightUpperArm: [0.6, 0, 1.2], leftLowerArm: [0, 0.1, -0.05], rightLowerArm: [0, -0.1, 0.05],
+      leftHand: [0, 0, -0.5], rightHand: [0, 0, 0.5],
+      spine: [-0.14, 0, sin(t * 1.5) * 0.04], chest: [-0.05, 0, 0],
+      head: [0.1, -0.5 + sin(t * 0.5) * 0.15, sin(t * 1.5) * 0.12] },
+      drop: 1, turn: 1.0, face: { happy: t % 9 > 6 ? 0.9 : 0, relaxed: 0.5 }, fx: t % 9 > 6 ? 'notes' : undefined }
   } },
+  // ghutnon par baithna (seiza), haath god mein
   floorSit: { seconds: 25, pose: (t) => ({
-    bones: { ...kneel(0, t), leftUpperArm: [-0.35, 0, -1.3], rightUpperArm: [-0.35, 0, 1.3], leftLowerArm: [0, -0.5, -0.1], rightLowerArm: [0, 0.5, 0.1] },
-    drop: 1, turn: -0.3, face: { relaxed: 0.7 } }) },
+    bones: {
+      leftUpperLeg: [-1.4, 0, -0.03], rightUpperLeg: [-1.4, 0, 0.03],
+      leftLowerLeg: [2.75, 0, 0], rightLowerLeg: [2.75, 0, 0], leftFoot: [0.9, 0, 0], rightFoot: [0.9, 0, 0],
+      leftUpperArm: [-0.3, 0, -1.3], rightUpperArm: [-0.3, 0, 1.3], leftLowerArm: [0, -0.75, -0.1], rightLowerArm: [0, 0.75, 0.1],
+      spine: [0.03 + sin(t * 1.6) * 0.012, 0, 0], head: [0.04, -0.35, sin(t * 0.9) * 0.1] },
+    drop: 1, turn: 0.75, face: { relaxed: 0.7 } }) },
+  // dono ghutne ek taraf, ek haath zameen par
   sideSit: { seconds: 25, pose: (t) => ({
-    bones: { ...kneel(1, t), leftUpperArm: [0, 0, -0.75], rightUpperArm: [-0.45, 0, 1.3], leftLowerArm: [0, 0, 0], rightLowerArm: [0, 0.6, 0.1] },
-    drop: 1, turn: 0.35, face: { relaxed: 0.5, happy: t % 8 > 6 ? 0.8 : 0 } }) },
-  // karwat lekar, haath par sir
+    bones: {
+      leftUpperLeg: [-1.55, 0.5, 0], rightUpperLeg: [-1.3, 0.5, 0.05],
+      leftLowerLeg: [2.3, 0, 0], rightLowerLeg: [2.5, 0, 0], leftFoot: [0.7, 0, 0], rightFoot: [0.7, 0, 0],
+      leftUpperArm: [-0.45, 0, -1.3], leftLowerArm: [0, -0.8, -0.1], rightUpperArm: [0.15, 0, 0.95], rightLowerArm: [0, 0, 0.05],
+      rightHand: [0, 0, 0.6],
+      spine: [0, -0.2, 0.14 + sin(t * 1.6) * 0.012], head: [0, -0.3, -0.16 + sin(t * 0.9) * 0.06] },
+    drop: 1, turn: 0.65, face: { relaxed: 0.5, happy: t % 8 > 6 ? 0.8 : 0 } }) },
+  // karwat lekar, ghutne mode, haath par sir; pair dheere hilte hain
   lie: { seconds: 25, pose: (t) => ({
-    bones: { neck: [0, 0, -0.25], head: [0, 0, -0.2 + sin(t * 1.1) * 0.05],
-      rightUpperArm: [-0.3, 0, -1.0], rightLowerArm: [0, 1.0, -1.9], leftUpperArm: [-0.15, 0, -1.2], leftLowerArm: [0, -0.4, 0],
-      leftUpperLeg: [-0.35, 0, 0.02], leftLowerLeg: [0.7 + max(0, sin(t * 2.2)) * 0.7, 0, 0], rightLowerLeg: [0.15, 0, 0] },
-    drop: 1, roll: PI / 2, face: { relaxed: 0.7 } }) },
+    bones: { neck: [0.05, 0, -0.2], head: [0.05, 0, -0.2 + sin(t * 1.1) * 0.05],
+      rightUpperArm: [-0.25, 0, 1.3], rightLowerArm: [0, 0.7, 0.1], leftUpperArm: [-1.0, 0, -1.0], leftLowerArm: [0, -2.2, -0.1],
+      spine: [0.08, 0, 0],
+      leftUpperLeg: [-0.85, 0, 0], rightUpperLeg: [-0.45, 0, 0],
+      leftLowerLeg: [1.2 + max(0, sin(t * 2.2)) * 0.7, 0, 0], rightLowerLeg: [0.7, 0, 0], leftFoot: [0.4, 0, 0], rightFoot: [0.4, 0, 0] },
+    drop: 1, roll: PI / 2, turn: 0.5, face: { relaxed: 0.7 } }) },
+  // sikud kar sona: ghutne pet ke paas, dono haath gaal ke neeche
   sleep: { seconds: Infinity, pose: (t) => ({
-    bones: { neck: [0, 0, -0.15], head: [0.2, 0, -0.1], chest: [sin(t * 1.3) * 0.04, 0, 0],
-      leftUpperArm: [-0.9, 0, -1.2], leftLowerArm: [0, -1.7, 0], rightUpperArm: [-0.9, 0, 1.2], rightLowerArm: [0, 1.7, 0],
-      leftUpperLeg: [-0.75, 0, 0.02], rightUpperLeg: [-0.55, 0, 0], leftLowerLeg: [1.25, 0, 0], rightLowerLeg: [0.95, 0, 0] },
-    drop: 1, roll: PI / 2, face: { blink: 1, relaxed: 0.5 }, fx: 'zzz', blush: 0.3 }) },
+    bones: { neck: [0.2, 0, -0.12], head: [0.22, 0, -0.14], spine: [0.22, 0, 0], chest: [0.14 + sin(t * 1.3) * 0.035, 0, 0],
+      leftUpperArm: [-1.15, 0, -1.0], leftLowerArm: [0, -2.2, -0.15], rightUpperArm: [-1.15, 0, 1.0], rightLowerArm: [0, 2.2, 0.15],
+      leftUpperLeg: [-1.35, 0, 0], rightUpperLeg: [-1.0, 0, 0], leftLowerLeg: [1.9, 0, 0], rightLowerLeg: [1.55, 0, 0],
+      leftFoot: [0.4, 0, 0], rightFoot: [0.4, 0, 0] },
+    drop: 1, roll: PI / 2, turn: 0.55, face: { blink: 1, relaxed: 0.5 }, fx: 'zzz', blush: 0.3 }) },
   blush: { seconds: 3, pose: (t) => ({
     bones: { leftUpperArm: [-0.64, -0.36, -1.31], leftLowerArm: [0, -2.3, 0], rightUpperArm: [-0.64, 0.36, 1.31], rightLowerArm: [0, 2.3, 0],
       head: [0.14, sin(t * 3) * 0.12, 0.14], spine: [0.05, sin(t * 3) * 0.14, 0], leftUpperLeg: [0, 0, -0.04], rightUpperLeg: [0, 0, 0.04] },

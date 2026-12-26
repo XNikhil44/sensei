@@ -93,8 +93,6 @@ function gesture(name: GestureName) {
 
 // --- Apni zindagi: kab kya kare ---
 let doing: { name: GestureName; age: number; auto: boolean } | null = null
-let seat = 0 // taskbar par baithte waqt window kitni neeche
-let hipY = H * 0.55
 let nextIdle = 8
 let still = 0
 let lastCursor = ''
@@ -122,10 +120,6 @@ function life(dt: number, cursor: { x: number; y: number }) {
       gesture(pickIdle())
     }
   }
-
-  // perch: hip taskbar ke upari kinare par, pair neeche latakte hain
-  const target = doing?.name === 'perch' && pet.mode === 'idle' && !grab ? H - hipY : 0
-  seat += (target - seat) * (1 - Math.exp(-dt * 7))
 }
 
 let speakTurn = 0
@@ -412,7 +406,7 @@ function loop() {
     }
     life(dt, cursor)
     const x = Math.round(pet.x)
-    const y = Math.round(pet.y + seat)
+    const y = Math.round(pet.y)
     win.setBounds({ x, y, width: W, height: H })
     const frame: Frame = { mode: pet.mode, facing: pet.facing, cursorX: cursor.x - x, cursorY: cursor.y - y, x, y, vx: pet.vx, vy: pet.vy }
     if (pet.mode === 'walk') {
@@ -428,17 +422,12 @@ ipcMain.handle('model:load', () => readFileSync(modelPath()))
 ipcMain.on('window:click-through', (_e, on: boolean) => win.setIgnoreMouseEvents(on, { forward: true }))
 ipcMain.on('drag:start', (_e, hipY: unknown) => {
   const c = screen.getCursorScreenPoint()
-  pet = { ...pet, y: pet.y + seat }
-  seat = 0
   doing = null
   const toY = typeof hipY === 'number' && hipY > 0 && hipY < H ? hipY : H / 2
   grab = { dx: c.x - pet.x, dy: c.y - pet.y, toX: W / 2, toY }
   pet = { ...pet, mode: 'drag', facing: 0, vx: 0, vy: 0 }
   impact = 0
   reaction('pickup')
-})
-ipcMain.on('pet:metrics', (_e, y: unknown) => {
-  if (typeof y === 'number' && y > 0 && y < H) hipY = y
 })
 ipcMain.on('pet:poke', (_e, part: unknown) => {
   hold(5)
