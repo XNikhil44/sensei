@@ -11,6 +11,22 @@ const IDENTITY = new THREE.Quaternion()
 const X_AXIS = new THREE.Vector3(1, 0, 0)
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'] as const
 
+/** alag-alag raftaar ki chhoti lehrein, taaki harkat machine jaisi na lage */
+function alive(bone: Bone, t: number): V3 {
+  const breath = Math.sin(t * 1.7)
+  const slow = Math.sin(t * 0.43) + 0.5 * Math.sin(t * 0.97 + 1.3)
+  switch (bone) {
+    case 'chest': return [breath * 0.018, slow * 0.012, 0]
+    case 'neck': return [-breath * 0.006, slow * 0.022, 0]
+    case 'head': return [Math.sin(t * 0.61 + 2) * 0.018, slow * 0.028, Math.sin(t * 0.37) * 0.022]
+    case 'leftUpperArm': return [0, 0, -breath * 0.014]
+    case 'rightUpperArm': return [0, 0, breath * 0.014]
+    case 'leftHand': return [0, Math.sin(t * 0.83) * 0.05, 0]
+    case 'rightHand': return [0, Math.sin(t * 0.71 + 1) * 0.05, 0]
+    default: return [0, 0, 0]
+  }
+}
+
 /** VRM model + saari procedural animation. */
 export class Avatar {
   readonly root = new THREE.Group()
@@ -217,7 +233,7 @@ export class Avatar {
     
     const g = this.gesture
     const pose: Pose | null = g ? GESTURES[g.name].pose(g.t) : null
-    const w = g ? weight(g.t, GESTURES[g.name].seconds) : 0
+    const w = g ? weight(g.t, GESTURES[g.name].seconds, pose?.drop ? 1.3 : 0.45) : 0
     const walk = f.mode === 'walk' && f.travel ? stride(f.travel, this.leg, viewH / (this.height * VIEW_SCALE)) : null
     if (walk) this.shyFacing = f.facing
     // Gather the hands during the initial turn and let them linger briefly
@@ -234,21 +250,27 @@ export class Avatar {
     const gazeHeight = walk ? -.52 * this.shy + .65 * walk.eyes - .27 * walk.bashful : Math.tanh(ny * 1.6)
     this.gaze.y += (gazeHeight - this.gaze.y) * follow
     const base = this.base(f, walk)
-    const ease = 1 - Math.exp(-dt * 14) // har bone narmi se target tak
+    const kneel = pose?.roll ? Math.sin(Math.PI * w) : 0
+    const tipping = pose?.roll ? THREE.MathUtils.smoothstep(w, 0.35, 1) : 0
+    const ease = 1 - Math.exp(-dt * 10) // har bone narmi se target tak
 
     for (const name of Object.keys(base) as Bone[]) {
       const from = base[name]
       const to = pose?.bones[name] ?? from
+      let goal = from[0] + (to[0] - from[0]) * w
+      if (kneel && name.endsWith('UpperLeg')) goal += (-1.1 - goal) * kneel
+      if (kneel && name.endsWith('LowerLeg')) goal += (2.1 - goal) * kneel
       let now = this.current.get(name)
       if (!now) this.current.set(name, (now = new THREE.Euler(...from)))
       // Filtering the support leg would make a planted foot slide.
       const blend = walk && name.endsWith('Leg') ? 1 : ease
       now.set(
-        now.x + (from[0] + (to[0] - from[0]) * w - now.x) * blend,
+        now.x + (goal - now.x) * blend,
         now.y + (from[1] + (to[1] - from[1]) * w - now.y) * blend,
         now.z + (from[2] + (to[2] - from[2]) * w - now.z) * blend
       )
-      this.vrm.humanoid.getNormalizedBoneNode(name)?.rotation.set(now.x * this.sign, now.y, now.z * this.sign)
+      const [ax, ay, az] = walk ? [0, 0, 0] : alive(name, this.time)
+      this.vrm.humanoid.getNormalizedBoneNode(name)?.rotation.set((now.x + ax) * this.sign, now.y + ay, (now.z + az) * this.sign)
     }
 
     // Cancel pelvic rotation at the thighs so the planted shoe stays flat.
@@ -279,7 +301,7 @@ export class Avatar {
     this.yaw += (this.turnTarget - this.yaw) * turn
     // lete hue ghumav pivot ke andar lagta hai, taaki body screen ke samaantar hi jhuke
     const lying = !!pose?.roll || Math.abs(this.roll) > 0.05
-    this.root.rotation.y = this.yaw + (lying ? 0 : (pose?.turn ?? 0))
+    this.root.rotation.y = this.yaw + (lying ? 0 : (pose?.turn ?? 0) * (pose?.drop ? w : 1))
     this.lieTurn += ((pose?.roll ? (pose.turn ?? 0) : 0) * w - this.lieTurn) * (1 - Math.exp(-dt * 6))
     // baithte/lette waqt lift neeche ground() tay karta hai
     if (walk) this.lift = -walk.drop
@@ -287,7 +309,7 @@ export class Avatar {
     this.root.position.y = this.lift
     this.lateral = walk ? walk.sway : this.lateral * (1 - ease)
     this.inner.position.x = this.lateral
-    this.roll += ((pose?.roll ?? 0) * w - this.roll) * (1 - Math.exp(-dt * 6))
+    this.roll += ((pose?.roll ?? 0) * tipping - this.roll) * (1 - Math.exp(-dt * 6))
     this.pivot.rotation.set(0, this.lieTurn, this.pendulum.angle + this.roll + this.tip, 'ZYX')
     this.fx = pose?.fx && w > 0.5 ? pose.fx : null
     this.blush += ((pose?.blush ?? 0) * w - this.blush) * ease
@@ -319,8 +341,9 @@ export class Avatar {
     if (!pose?.roll) this.tip *= Math.exp(-dt * 8)
     if (pose?.drop) {
       const floor = f.dip * (this.height * VIEW_SCALE) / viewH // taskbar ka upari kinara
-      this.ground(w * ease, floor, !!pose.seat && f.dip > 20)
-      if (pose.rest) this.level(w * ease)
+      // poore transition mein body taskbar par tiki rahe, hawa mein na tairey
+      this.ground(1, floor, pose.seat && f.dip > 20 ? w : 0)
+      if (pose.rest) this.level(tipping * ease)
     }
   }
 
@@ -344,25 +367,27 @@ export class Avatar {
 
   /**
    * Body ko taskbar ke kinare (floor) par tikao, kisi bhi model mein.
-   * seat: sirf kamar tike aur pair neeche latkein; warna sabse neecha hissa.
+   * seat 0 = sabse neecha hissa tike; 1 = sirf kamar (aur kohni), pair neeche latkein.
    */
-  private ground(k: number, floor: number, seat: boolean) {
+  private ground(k: number, floor: number, seat: number) {
     this.root.updateMatrixWorld(true)
-    const radius: [VRMHumanBoneName, number][] = seat ? [['hips', 0.1]] : [
-      ['leftLowerArm', 0.04], ['rightLowerArm', 0.04],
+    const radius: [VRMHumanBoneName, number][] = [
       ['head', floor > 0 ? 0.11 : 0.19], ['chest', 0.12], ['hips', 0.11],
+      ['leftLowerArm', 0.04], ['rightLowerArm', 0.04],
       ['leftLowerLeg', 0.05], ['rightLowerLeg', 0.05], ['leftHand', 0.02], ['rightHand', 0.02],
       ['leftFoot', this.leg.ankleHeight], ['rightFoot', this.leg.ankleHeight], ['leftToes', 0.015], ['rightToes', 0.015]
     ]
     let low = Infinity
+    let seatLow = Infinity
     for (const [name, r] of radius) {
       const node = this.vrm.humanoid.getRawBoneNode(name)
       if (!node) continue
       if (name === 'head') this.skull(this.point)
       else node.getWorldPosition(this.point)
       low = Math.min(low, this.point.y - r)
+      if (name === 'hips') seatLow = this.point.y - 0.1
     }
-    this.lift -= (low - floor) * k
+    this.lift -= (THREE.MathUtils.lerp(low, seatLow, seat) - floor) * k
     this.root.position.y = this.lift
   }
 }

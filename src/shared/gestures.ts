@@ -226,8 +226,11 @@ const ALL = {
 export type GestureName = keyof typeof ALL
 export const GESTURES: Record<GestureName, Gesture> = ALL
 
-/** shuru aur ant mein smooth */
-export const weight = (t: number, seconds: number) => max(0, min(1, t / 0.25, (seconds - t) / 0.25))
+/** shuru aur ant mein smooth; baithne/letne mein zyada waqt (blend) lagta hai */
+export const weight = (t: number, seconds: number, blend = 0.45) => {
+  const x = max(0, min(1, t / blend, (seconds - t) / blend))
+  return x * x * x * (x * (x * 6 - 15) + 10) // dheere shuru, dheere khatam
+}
 
 export const IDLE_GESTURES: GestureName[] = ['stretch', 'lookAround', 'think', 'wave', 'shy', 'peace', 'nyan', 'hips', 'giggle', 'twirl', 'yawn', 'heart', 'sway']
 export const CHARM_GESTURES: GestureName[] = ['blush', 'wink', 'chu', 'dance', 'idol']

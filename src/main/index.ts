@@ -128,7 +128,7 @@ function life(dt: number, cursor: { x: number; y: number }) {
   }
 
   const sitting = !!doing && pet.mode === 'idle' && !grab && !!GESTURES[doing.name].pose(0).drop
-  seat += ((sitting ? taskbarHeight() : 0) - seat) * (1 - Math.exp(-dt * 8))
+  seat += ((sitting ? taskbarHeight() : 0) - seat) * (1 - Math.exp(-dt * 3.5))
 }
 
 let speakTurn = 0

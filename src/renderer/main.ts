@@ -10,7 +10,8 @@ declare global {
 }
 
 const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
-renderer.setPixelRatio(window.devicePixelRatio)
+// thoda zyada resolution par banao: kinare chikne dikhte hain
+renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.5, 3))
 renderer.setSize(innerWidth, innerHeight)
 document.body.appendChild(renderer.domElement)
 
@@ -118,10 +119,9 @@ async function start() {
   let lastBusy: boolean | null = null
   renderer.setAnimationLoop((now) => {
     const dt = Math.max(0, (now - last) / 1000)
-    // idle mein 30 fps, CPU bachane ke liye
+    // hamesha ~60 fps; tez monitor par isse zyada ki zaroorat nahi
+    if (dt < 1 / 75) return
     avatar.mouth = speech.mouth(now / 1000)
-    const nearby = Math.abs(frame.cursorX - innerWidth / 2) < innerWidth && Math.abs(frame.cursorY - innerHeight / 2) < innerHeight
-    if (!nearby && frame.mode === 'idle' && avatar.mouth === null && !avatar.busy && dt < 1 / 31) return
     last = now
     const step = Math.min(dt, 0.05)
     avatar.update(step, frame, innerWidth, innerHeight)
