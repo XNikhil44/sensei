@@ -10,12 +10,21 @@
         padding: 6px 10px; border-radius: 14px; border: 2px solid #ff8fc7; background: #fff; color: #333; font: 12px 'Segoe UI', sans-serif;
         text-align: center; pointer-events: none; opacity: 0; transition: opacity .15s, transform .2s cubic-bezier(.3,1.8,.5,1);
         display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+      .blush { position: fixed; width: 13px; height: 7px; border-radius: 50%; background: #ff5c8a; filter: blur(2.5px); pointer-events: none; opacity: 0; }
+      .fx { position: fixed; pointer-events: none; font: bold 17px 'Segoe UI Emoji', sans-serif; animation: rise 1.8s ease-out forwards; }
+      @keyframes rise {
+        0% { opacity: 0; transform: translate(-50%, 8px) scale(.4) }
+        20% { opacity: 1; transform: translate(-50%, 0) scale(1.15) }
+        100% { opacity: 0; transform: translate(calc(-50% + var(--drift)), -46px) scale(.9) }
+      }
       #bubble.show { opacity: 1; transform: translateX(-50%) scale(1); }
       #error { position: fixed; inset: auto 8px 8px; font: 12px sans-serif; background: #fff; color: #b00; padding: 6px; display: none; }
     </style>
   </head>
   <body>
     <div id="bubble"></div>
+    <div class="blush"></div>
+    <div class="blush"></div>
     <div id="error"></div>
     <script type="module" src="./main.ts"></script>
   </body>

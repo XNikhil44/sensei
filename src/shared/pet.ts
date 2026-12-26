@@ -21,7 +21,8 @@ export interface Area {
   floorY: number
 }
 
-export const WALK_SPEED = 70
+export const WALK_SPEED = 75
+const WALK_ACCEL = 120
 export const GRAVITY = 1800
 const BOUNCE = 0.3
 const MAX_THROW = 1500
@@ -38,7 +39,7 @@ export function release(p: Pet): Pet {
 }
 
 const rest = (p: Pet, rand: () => number): Pet => ({
-  ...p, mode: 'idle', facing: 0, vx: 0, vy: 0, timer: 4 + rand() * 8
+  ...p, mode: 'idle', facing: 0, vx: 0, vy: 0, timer: 25 + rand() * 45
 })
 
 /** Ek time step aage. Drag ke dauran position main process set karta hai. */
@@ -66,14 +67,17 @@ export function step(p: Pet, dt: number, area: Area, rand: () => number = Math.r
   if (p.mode === 'idle') {
     const timer = p.timer - dt
     if (timer > 0) return { ...p, timer }
-    const targetX = area.minX + rand() * (area.maxX - area.minX)
-    return { ...p, mode: 'walk', targetX, facing: targetX < p.x ? -1 : 1, timer: 0 }
+    // chhoti si sair: 150-450px, screen ke andar
+    const distance = 150 + rand() * 300
+    let targetX = p.x + (rand() < 0.5 ? -distance : distance)
+    if (targetX < area.minX || targetX > area.maxX) targetX = clamp(2 * p.x - targetX, area.minX, area.maxX)
+    return { ...p, mode: 'walk', targetX, facing: targetX < p.x ? -1 : 1, timer: 0, vx: 0 }
   }
 
-  // walk
+  // walk: dheere shuru, dheere ruko
   const dir = p.targetX < p.x ? -1 : 1
-  const next = p.x + dir * WALK_SPEED * dt
-  const arrived = dir > 0 ? next >= p.targetX : next <= p.targetX
-  if (arrived) return rest({ ...p, x: clamp(p.targetX, area.minX, area.maxX) }, rand)
-  return { ...p, x: next, facing: dir }
+  const left = Math.abs(p.targetX - p.x)
+  const speed = Math.max(12, Math.min(WALK_SPEED, Math.abs(p.vx) + WALK_ACCEL * dt, left * 2.5))
+  if (left <= speed * dt || left < 0.5) return rest({ ...p, x: clamp(p.targetX, area.minX, area.maxX) }, rand)
+  return { ...p, x: p.x + dir * speed * dt, vx: dir * speed, facing: dir }
 }

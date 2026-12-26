@@ -12,12 +12,14 @@ describe('pet', () => {
     expect(createPet(area)).toMatchObject({ mode: 'idle', y: 600 })
   })
   it('idle ke baad chalti hai aur target par rukti hai', () => {
-    let p = run(createPet(area), 3.5)
+    let p = run(createPet(area), 3.5, () => 0.5)
     expect(p.mode).toBe('walk')
-    expect(p.facing).toBe(-1)
-    p = run(p, 7)
+    expect(p.facing).toBe(-1) // daayein jagah nahi, to baayein
+    const target = p.targetX
+    p = run(p, 12)
     expect(p.mode).toBe('idle')
-    expect(p.x).toBe(500)
+    expect(p.x).toBeCloseTo(target, 0)
+    expect(p.timer).toBeGreaterThan(20) // baar baar nahi chalti
   })
   it('phenkne par girti hai aur floor par ruk jaati hai', () => {
     const p = run(release({ ...createPet(area), mode: 'drag', y: 100, vx: 5000, vy: 0 }), 5, () => 1)

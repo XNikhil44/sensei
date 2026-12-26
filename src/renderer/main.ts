@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Avatar } from './avatar'
 import { Speech } from './speech'
+import { Effects } from './effects'
 import type { Bridge, Frame } from '../shared/ipc'
 
 declare global {
@@ -23,6 +24,8 @@ const avatar = new Avatar()
 let frame: Frame = { mode: 'idle', facing: 0, cursorX: 0, cursorY: 0, x: 0, y: 0, vx: 0, vy: 0 }
 window.sensei.onFrame((f) => { frame = f })
 const speech = new Speech()
+const effects = new Effects()
+const headPos = new THREE.Vector3()
 window.sensei.onSay((say) => {
   if ('text' in say) return speech.say(say.text)
   if (say.first) speech.stop()
@@ -110,6 +113,7 @@ async function start() {
   await avatar.load(await window.sensei.loadModel())
   scene.add(avatar.root)
   fitCamera()
+  window.sensei.metrics(screenY(avatar.hipHeight))
   let last = performance.now()
   renderer.setAnimationLoop((now) => {
     const dt = (now - last) / 1000
@@ -117,8 +121,14 @@ async function start() {
     avatar.mouth = speech.mouth(now / 1000)
     if (frame.mode === 'idle' && avatar.mouth === null && !avatar.busy && dt < 1 / 31) return
     last = now
-    avatar.update(Math.min(dt, 0.05), frame, innerWidth, innerHeight)
+    const step = Math.min(dt, 0.05)
+    avatar.update(step, frame, innerWidth, innerHeight, innerHeight / (camera.top - camera.bottom))
     renderer.render(scene, camera)
+    const { tilt, facing } = avatar.head(headPos)
+    effects.update(step, {
+      x: ((headPos.x - camera.left) / (camera.right - camera.left)) * innerWidth,
+      y: screenY(headPos.y + 0.04), tilt, facing
+    }, avatar.fx, avatar.blush)
     updateClickThrough()
   })
 }

@@ -2,11 +2,12 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { VRM, VRMLoaderPlugin, VRMUtils, type VRMHumanBoneName } from '@pixiv/three-vrm'
 import type { Frame } from '../shared/ipc'
-import { GESTURES, IDLE_GESTURES, weight, type Bone, type Face, type GestureName, type Hand, type Pose, type V3 } from '../shared/gestures'
+import { GESTURES, weight, type Bone, type Effect, type Face, type GestureName, type Hand, type Pose, type V3 } from '../shared/gestures'
 import { swing, type Swing } from '../shared/physics'
 
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'] as const
-const SLEEP_AFTER = 180 // itne second cursor na hile to so jaati hai
+/** ek poore kadam-chakkar mein kitne metre */
+const STRIDE = 0.62
 
 /** VRM model + saari procedural animation. */
 export class Avatar {
@@ -21,10 +22,13 @@ export class Avatar {
   private blinkIn = 2
   private yaw = 0
   private gesture: { name: GestureName; t: number } | null = null
-  private idleIn = 10
-  private still = 0
-  private cursor = ''
   private lastMode: Frame['mode'] = 'idle'
+  private step = 0
+  private lastX = 0
+  private roll = 0
+  /** sar ke upar effect aur gaalon ki laali, main.ts padhta hai */
+  fx: Effect | null = null
+  blush = 0
   private current = new Map<Bone, THREE.Euler>()
   private lift = 0
   private look = new THREE.Object3D()
@@ -64,14 +68,20 @@ export class Avatar {
 
   play(name: GestureName) {
     this.gesture = { name, t: 0 }
-    this.still = 0
+  }
+
+  /** sar ki jagah aur jhukav (screen par effects ke liye) */
+  head(out: THREE.Vector3): { tilt: number; facing: number } {
+    const node = this.vrm.humanoid.getRawBoneNode('head')!
+    node.getWorldPosition(out)
+    const neck = this.vrm.humanoid.getRawBoneNode('neck')!.getWorldPosition(new THREE.Vector3())
+    return { tilt: Math.atan2(-(out.x - neck.x), out.y - neck.y), facing: this.root.rotation.y }
   }
 
   /** Base pose: saans, chalna, latakna */
   private base(f: Frame): Record<Bone, V3> {
     const t = this.time
     const walking = f.mode === 'walk'
-    const gait = Math.sin(t * 6)
     const breath = Math.sin(t * 1.8)
     const sway = Math.sin(t * 0.7)
     const talk = this.mouth === null ? 0 : Math.sin(t * 3.1)
@@ -94,25 +104,50 @@ export class Avatar {
       }
     }
 
-    const swingArm = walking ? gait * 0.4 : 0
-    const legs = walking ? gait * 0.45 : 0
+    if (walking) return this.walk(breath)
+
     const calm = f.mode === 'idle'
     return {
-      spine: [breath * 0.015 + (walking ? 0.05 : 0), walking ? gait * 0.06 : 0, calm ? sway * 0.02 : 0],
+      hips: [0, 0, calm ? sway * 0.025 : 0], // ek pair par wazan
+      spine: [breath * 0.015, 0, calm ? -sway * 0.015 : 0],
       chest: [breath * 0.025, 0, 0],
       neck: [0, 0, 0],
       head: [talk * 0.04, 0, calm ? Math.sin(t * 0.5) * 0.05 : 0],
       // bolte waqt haath halke se hilte hain
-      leftUpperArm: [swingArm, 0, -1.25 - breath * 0.02],
-      rightUpperArm: [-swingArm - Math.abs(talk) * 0.18, 0, 1.25 + breath * 0.02],
-      leftLowerArm: [0, walking ? -0.3 : -0.08, -0.08],
-      rightLowerArm: [0, walking ? 0.3 : 0.08 + Math.abs(talk) * 0.9, 0.08],
+      leftUpperArm: [0, 0, -1.25 - breath * 0.02],
+      rightUpperArm: [-Math.abs(talk) * 0.18, 0, 1.25 + breath * 0.02],
+      leftLowerArm: [0, -0.08, -0.08],
+      rightLowerArm: [0, 0.08 + Math.abs(talk) * 0.9, 0.08],
       leftHand: [0, 0, 0],
       rightHand: [0, 0, talk * 0.2],
-      leftUpperLeg: [-legs, 0, calm ? -sway * 0.015 : 0],
-      rightUpperLeg: [legs, 0, calm ? -sway * 0.015 : 0],
-      leftLowerLeg: [walking ? Math.max(0, Math.cos(t * 6)) * 0.8 : 0, 0, 0],
-      rightLowerLeg: [walking ? Math.max(0, -Math.cos(t * 6)) * 0.8 : 0, 0, 0]
+      leftUpperLeg: [0, 0, calm ? -sway * 0.02 : 0],
+      rightUpperLeg: [0, 0, calm ? -sway * 0.02 : 0],
+      leftLowerLeg: [0, 0, 0], rightLowerLeg: [0, 0, 0], leftFoot: [0, 0, 0], rightFoot: [0, 0, 0]
+    }
+  }
+
+  /** asli chaal: pair aage jaate waqt ghutna mudta hai, haath ulte jhoolte hain, kamar ghoomti hai */
+  private walk(breath: number): Record<Bone, V3> {
+    const p = this.step
+    const leg = (q: number) => {
+      const hip = -0.4 * Math.cos(q)
+      const knee = 0.08 + 0.95 * Math.pow(Math.max(0, -Math.sin(q)), 1.5) + 0.12 * Math.pow(Math.max(0, Math.sin(q)), 2)
+      return { hip, knee, foot: -(hip + knee) * 0.55 + 0.18 * Math.max(0, Math.cos(q)) * -1 }
+    }
+    const left = leg(p)
+    const right = leg(p + Math.PI)
+    const c = Math.cos(p)
+    return {
+      hips: [0, 0.11 * c, 0.05 * Math.sin(p)],
+      spine: [0.05 + breath * 0.01, -0.13 * c, -0.04 * Math.sin(p)],
+      chest: [breath * 0.02, -0.05 * c, 0], neck: [0, 0.04 * c, 0], head: [-0.02, 0.03 * c, 0],
+      leftUpperArm: [0.34 * c, 0, -1.3], rightUpperArm: [-0.34 * c, 0, 1.3],
+      leftLowerArm: [0, -0.2 - 0.3 * Math.max(0, -c), -0.05], rightLowerArm: [0, 0.2 + 0.3 * Math.max(0, c), 0.05],
+      leftHand: [0, 0, 0], rightHand: [0, 0, 0],
+      // pair thode andar, ladkiyon wali line mein chaal
+      leftUpperLeg: [left.hip, 0, -0.025], rightUpperLeg: [right.hip, 0, 0.025],
+      leftLowerLeg: [left.knee, 0, 0], rightLowerLeg: [right.knee, 0, 0],
+      leftFoot: [left.foot, 0, 0], rightFoot: [right.foot, 0, 0]
     }
   }
 
@@ -133,41 +168,29 @@ export class Avatar {
     })
   }
 
-  private schedule(dt: number, f: Frame) {
-    const cursor = `${Math.round(f.cursorX + f.x)},${Math.round(f.cursorY + f.y)}`
-    this.still = cursor === this.cursor && f.mode !== 'drag' && this.mouth === null ? this.still + dt : 0
-    this.cursor = cursor
+  private track(dt: number, f: Frame, pxPerMetre: number) {
+    // kadam utne hi jitni doori chali, taaki pair fisle nahi
+    const moved = f.mode === 'walk' ? Math.min(20, Math.abs(f.x - this.lastX)) : 0
+    this.step += (moved / (STRIDE * pxPerMetre)) * Math.PI * 2
+    this.lastX = f.x
 
     if (this.lastMode === 'fall' && f.mode === 'idle') this.play('land')
     this.lastMode = f.mode
     this.held = f.mode === 'drag' ? this.held + dt : 0
     if (f.mode !== 'idle' && this.gesture) this.gesture = null
-
-    if (this.gesture) {
-      this.gesture.t += dt
-      const over = this.gesture.t >= GESTURES[this.gesture.name].seconds
-      // cursor hilte hi jaag jao
-      if (over || (this.gesture.name === 'sleep' && this.gesture.t > 1 && this.still === 0)) this.gesture = null
-    } else if (f.mode === 'idle' && this.mouth === null) {
-      if (this.still > SLEEP_AFTER) this.gesture = { name: 'sleep', t: 0 }
-      else if ((this.idleIn -= dt) < 0) {
-        this.idleIn = 12 + Math.random() * 15
-        this.play(IDLE_GESTURES[Math.floor(Math.random() * IDLE_GESTURES.length)])
-      }
-    }
+    if (this.gesture && (this.gesture.t += dt) >= GESTURES[this.gesture.name].seconds) this.gesture = null
   }
 
-  update(dt: number, f: Frame, viewW: number, viewH: number) {
+  update(dt: number, f: Frame, viewW: number, viewH: number, pxPerMetre: number) {
     this.time += dt
-    this.schedule(dt, f)
+    this.track(dt, f, pxPerMetre)
 
     // latakte waqt window ke jhatkon se pendulum
     const ax = dt > 0 ? (f.vx - this.lastVx) / dt : 0
     this.lastVx = f.vx
     if (f.mode === 'drag' || f.mode === 'fall') this.pendulum = swing(this.pendulum, f.mode === 'drag' ? ax : 0, dt)
     else this.pendulum = { angle: this.pendulum.angle * Math.exp(-dt * 12), speed: 0 }
-    this.pivot.rotation.z = this.pendulum.angle
-
+    
     const g = this.gesture
     const pose: Pose | null = g ? GESTURES[g.name].pose(g.t) : null
     const w = g ? weight(g.t, GESTURES[g.name].seconds) : 0
@@ -191,33 +214,39 @@ export class Avatar {
     this.fingers('right', pose?.right, ease)
 
     // chalte waqt us taraf mudo
-    const targetYaw = f.facing * Math.PI * 0.42
+    const targetYaw = f.facing * Math.PI * 0.44
     this.yaw += (targetYaw - this.yaw) * Math.min(1, dt * 8)
     this.root.rotation.y = this.yaw + (pose?.turn ?? 0)
-    const bounce = f.mode === 'walk' ? Math.abs(Math.cos(this.time * 6)) * 0.025 : 0
-    this.lift += ((pose?.lift ?? 0) * w + bounce - this.lift) * ease
+    // chalte waqt har kadam par halka upar-neeche
+    const bounce = f.mode === 'walk' ? 0.024 * Math.sin(this.step) ** 2 - 0.012 : 0
+    const sit = (pose?.drop ?? 0) * -(this.hipHeight - 0.13)
+    this.lift += ((pose?.lift ?? 0) * w + sit * w + bounce - this.lift) * ease
     this.root.position.y = this.lift
+    this.roll += ((pose?.roll ?? 0) * w - this.roll) * (1 - Math.exp(-dt * 6))
+    this.pivot.rotation.z = this.pendulum.angle + this.roll
+    this.fx = pose?.fx && w > 0.5 ? pose.fx : null
+    this.blush += ((pose?.blush ?? 0) * w - this.blush) * ease
 
     // aankhein aur sir cursor ko follow karte hain
     const nx = THREE.MathUtils.clamp((f.cursorX - viewW / 2) / viewW, -1.5, 1.5)
     const ny = THREE.MathUtils.clamp((viewH * 0.25 - f.cursorY) / viewH, -1, 1)
     this.look.position.set(nx, this.height * 0.85 + ny, 1.5)
     this.look.updateMatrixWorld()
-    if (f.mode === 'idle' && !g) {
+    if (f.mode === 'idle' && !g && this.roll < 0.1) {
       const head = this.vrm.humanoid.getNormalizedBoneNode('neck')
       head?.rotation.set(-ny * 0.12, nx * 0.22, 0)
     }
 
     this.blinkIn -= dt
     if (this.blinkIn < -0.15) this.blinkIn = 2 + Math.random() * 4
-    const face: Record<Face, number> = { happy: 0, relaxed: 0, sad: 0, surprised: 0, angry: 0, blink: this.blinkIn < 0 ? 1 : 0 }
+    const face: Record<Face, number> = { happy: 0, relaxed: 0, sad: 0, surprised: 0, angry: 0, blinkLeft: 0, blink: this.blinkIn < 0 ? 1 : 0 }
     for (const [k, v] of Object.entries(pose?.face ?? {}) as [Face, number][]) face[k] = Math.max(face[k], v * w)
     if (f.mode === 'drag') {
       // pehle chaunkti hai, phir pyaara sa gussa
       if (this.held < 0.5) face.surprised = 1
       else face.angry = 1
     } else if (f.mode === 'fall') face.surprised = 1
-    if (face.happy > 0.5) face.blink = 0 // happy expression aankhein khud band karta hai
+    if (face.happy > 0.5 || face.blinkLeft > 0.5) face.blink = 0 // happy expression aankhein khud band karta hai
     const manager = this.vrm.expressionManager
     for (const [k, v] of Object.entries(face)) manager?.setValue(k, v)
     manager?.setValue('aa', this.mouth ?? 0)
