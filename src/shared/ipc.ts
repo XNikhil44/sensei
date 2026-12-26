@@ -1,4 +1,5 @@
 import type { Mode } from './pet'
+import type { GestureName } from './gestures'
 
 export interface Frame {
   mode: Mode
@@ -6,6 +7,15 @@ export interface Frame {
   /** cursor, window ke top-left ke hisaab se */
   cursorX: number
   cursorY: number
+  /** window ki screen position */
+  x: number
+  y: number
+}
+
+export interface Say {
+  text: string
+  /** Gemini TTS ki WAV; na ho to Windows awaaz */
+  audio?: Uint8Array
 }
 
 export interface Bridge {
@@ -15,7 +25,8 @@ export interface Bridge {
   dragStart(): void
   dragEnd(): void
   openChat(): void
-  onSay(cb: (text: string) => void): void
+  onSay(cb: (say: Say) => void): void
+  onGesture(cb: (name: GestureName) => void): void
   hasKey(): Promise<boolean>
   saveKey(key: string): Promise<Result>
   chat(message: string): Promise<Result>

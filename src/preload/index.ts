@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Bridge, Frame } from '../shared/ipc'
+import type { Bridge, Frame, Say } from '../shared/ipc'
+import type { GestureName } from '../shared/gestures'
 
 const bridge: Bridge = {
   loadModel: () => ipcRenderer.invoke('model:load'),
@@ -8,7 +9,8 @@ const bridge: Bridge = {
   dragStart: () => ipcRenderer.send('drag:start'),
   dragEnd: () => ipcRenderer.send('drag:end'),
   openChat: () => ipcRenderer.send('chat:open'),
-  onSay: (cb) => { ipcRenderer.on('pet:say', (_e, text: string) => cb(text)) },
+  onSay: (cb) => { ipcRenderer.on('pet:say', (_e, say: Say) => cb(say)) },
+  onGesture: (cb) => { ipcRenderer.on('pet:gesture', (_e, name: GestureName) => cb(name)) },
   hasKey: () => ipcRenderer.invoke('key:has'),
   saveKey: (key) => ipcRenderer.invoke('key:save', key),
   chat: (message) => ipcRenderer.invoke('chat:send', message),

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Avatar } from './avatar'
+import { Speech } from './speech'
 import type { Bridge, Frame } from '../shared/ipc'
 
 declare global {
@@ -19,25 +20,16 @@ scene.add(sun)
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20)
 const avatar = new Avatar()
-let frame: Frame = { mode: 'idle', facing: 0, cursorX: 0, cursorY: 0 }
+let frame: Frame = { mode: 'idle', facing: 0, cursorX: 0, cursorY: 0, x: 0, y: 0 }
 window.sensei.onFrame((f) => { frame = f })
-window.sensei.onSay((text) => {
-  if (/poore!|Shabash/.test(text)) avatar.cheer()
-  speechSynthesis.cancel()
-  const speech = new SpeechSynthesisUtterance(text)
-  const voice = speechSynthesis.getVoices().find((v) => /(en|hi)[-_]IN/i.test(v.lang))
-  if (voice) speech.voice = voice
-  speech.pitch = 1.3
-  speech.onstart = () => { avatar.talking = true }
-  speech.onend = speech.onerror = () => { avatar.talking = false }
-  speechSynthesis.speak(speech)
-})
+const speech = new Speech(avatar)
+window.sensei.onSay(({ text, audio }) => { void speech.say(text, audio) })
+window.sensei.onGesture((name) => avatar.play(name))
 addEventListener('dblclick', () => window.sensei.openChat())
-speechSynthesis.getVoices() // voices pehle se load kar lo
 
 /** pair window ke bottom par, sir ke upar thodi jagah */
 function fitCamera() {
-  const viewHeight = avatar.height * 1.18
+  const viewHeight = avatar.height * 1.24
   const half = (viewHeight * (innerWidth / innerHeight)) / 2
   camera.left = -half
   camera.right = half
@@ -75,7 +67,7 @@ addEventListener('pointerdown', (e) => {
 })
 function endPress() {
   if (pressedAt === null) return
-  if (performance.now() - pressedAt < 220) avatar.cheer()
+  if (performance.now() - pressedAt < 220) avatar.play((['wave', 'shy', 'cheer'] as const)[Math.floor(Math.random() * 3)])
   pressedAt = null
   window.sensei.dragEnd()
 }
@@ -91,7 +83,8 @@ async function start() {
   renderer.setAnimationLoop((now) => {
     const dt = (now - last) / 1000
     // idle mein 30 fps, CPU bachane ke liye
-    if (frame.mode === 'idle' && !avatar.talking && dt < 1 / 31) return
+    avatar.mouth = speech.mouth(now / 1000)
+    if (frame.mode === 'idle' && avatar.mouth === null && !avatar.busy && dt < 1 / 31) return
     last = now
     avatar.update(Math.min(dt, 0.05), frame, innerWidth, innerHeight)
     renderer.render(scene, camera)

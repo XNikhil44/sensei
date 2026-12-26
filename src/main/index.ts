@@ -6,6 +6,8 @@ import { createPet, release, step, type Area, type Pet } from '../shared/pet'
 import type { Frame, Result } from '../shared/ipc'
 import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '../shared/companion'
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
+import { gestureFor, GESTURES, parseGesture, type GestureName } from '../shared/gestures'
+import { DEFAULT_STYLE, DEFAULT_VOICE, synthesize, VOICES } from '../shared/voice'
 import { askAboutScreen, askGemini, transcribe, DEFAULT_MODEL, MAX_TURNS, type Turn } from '../shared/brain'
 
 const W = 260
@@ -18,7 +20,7 @@ let grab: { dx: number; dy: number } | null = null
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json')
 
-function readSettings(): { model?: string; geminiModel?: string; key?: string } {
+function readSettings(): { model?: string; geminiModel?: string; key?: string; voice?: string; voiceStyle?: string } {
   try { return JSON.parse(readFileSync(settingsFile(), 'utf8')) } catch { return {} }
 }
 
@@ -70,6 +72,36 @@ function loadKey(): string | null {
   } catch { return null }
 }
 
+// --- Bolna aur gestures ---
+/** gesture ya baat ke dauran chalna roko */
+function hold(seconds: number) {
+  if (pet.mode === 'walk') pet = { ...pet, mode: 'idle', facing: 0 }
+  if (pet.mode === 'idle') pet = { ...pet, timer: Math.max(pet.timer, seconds) }
+}
+
+function gesture(name: GestureName) {
+  hold(Number.isFinite(GESTURES[name].seconds) ? GESTURES[name].seconds + 0.5 : 600)
+  win.webContents.send('pet:gesture', name)
+}
+
+let speakTurn = 0
+async function say(text: string) {
+  const turn = ++speakTurn
+  const mood = gestureFor(text)
+  const { voice = DEFAULT_VOICE, voiceStyle = DEFAULT_STYLE } = readSettings()
+  const key = loadKey()
+  let audio: Uint8Array | undefined
+  if (key && voice !== 'windows') {
+    try {
+      audio = Buffer.from(await synthesize(text, key, voice, voiceStyle), 'base64')
+    } catch { /* Windows ki awaaz se bol denge */ }
+  }
+  if (turn !== speakTurn || win.isDestroyed()) return
+  hold(Math.min(20, text.length / 12))
+  if (mood) gesture(mood)
+  win.webContents.send('pet:say', { text, audio })
+}
+
 // --- Memory (disk par encrypted) ---
 const memoryFile = () => join(app.getPath('userData'), 'memory.bin')
 let memory: Memory = emptyMemory()
@@ -93,7 +125,7 @@ function checkTimer() {
   const done = tick(memory, Date.now())
   if (!done) return
   saveMemory(done.memory)
-  win.webContents.send('pet:say', done.message)
+  void say(done.message)
   if (Notification.isSupported()) new Notification({ title: 'Shushi', body: done.message }).show()
 }
 
@@ -150,12 +182,17 @@ ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
   if (command) {
     const done = apply(memory, command, Date.now())
     saveMemory(done.memory)
-    win.webContents.send('pet:say', done.reply)
+    void say(done.reply)
     return { ok: true, text: done.reply }
+  }
+  const move = parseGesture(message)
+  if (move) {
+    gesture(move)
+    return { ok: true, text: move === 'sleep' ? 'Good night... zzz' : 'Ye lo!' }
   }
   const action = parseAction(message)
   const speak = (text: string): Result => {
-    win.webContents.send('pet:say', text)
+    void say(text)
     return { ok: true, text }
   }
   if (action?.type === 'unknownApp') return speak(`"${action.name}" meri list mein nahi hai. Main ye khol sakti hoon: ${OPEN_LIST}.`)
@@ -171,14 +208,16 @@ ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
   if (!key) return { ok: false, error: 'Pehle API key daalo' }
   const next: Turn[] = [...history, { role: 'user', text: message.slice(0, 2000) }]
   try {
+    gesture('think')
     const model = readSettings().geminiModel ?? DEFAULT_MODEL
     const text = action?.type === 'screen'
       ? await askAboutScreen(action.question, await captureScreen(), key, model)
       : await askGemini(next, key, model, fetch, context(memory))
     history = [...next, { role: 'model' as const, text }].slice(-MAX_TURNS * 2)
-    win.webContents.send('pet:say', text)
+    void say(text)
     return { ok: true, text }
   } catch (err) {
+    gesture('shake')
     return { ok: false, error: err instanceof Error ? err.message : 'Kuch gadbad hui' }
   }
 })
@@ -210,6 +249,16 @@ function createTray() {
     { label: 'Chat kholo', click: openChat },
     { label: 'Shushi ko wapas lao', click: () => { pet = createPet(area()); win.showInactive() } },
     { label: 'Model badlo (.vrm)...', click: chooseModel },
+    { label: 'Awaaz', submenu: [...VOICES, 'windows'].map((voice) => ({
+      label: voice === 'windows' ? 'Windows (offline)' : voice,
+      type: 'radio' as const,
+      checked: (readSettings().voice ?? DEFAULT_VOICE) === voice,
+      click: () => {
+        writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), voice }))
+        void say('Hello! Meri ye awaaz kaisi lagi?')
+      }
+    })) },
+    { label: 'Dance', click: () => gesture('dance') },
     { type: 'separator' },
     { label: 'Band karo', click: () => app.quit() }
   ]))
@@ -234,7 +283,7 @@ function loop() {
     const x = Math.round(pet.x)
     const y = Math.round(pet.y)
     win.setBounds({ x, y, width: W, height: H })
-    const frame: Frame = { mode: pet.mode, facing: pet.facing, cursorX: cursor.x - x, cursorY: cursor.y - y }
+    const frame: Frame = { mode: pet.mode, facing: pet.facing, cursorX: cursor.x - x, cursorY: cursor.y - y, x, y }
     win.webContents.send('pet:frame', frame)
   }, 16)
 }

@@ -37,6 +37,15 @@ Mic ki awaaz bhi text banane ke liye Gemini ko jaati hai.
 - `screen dekho, ye error kya hai`: poori screen ka ek screenshot Gemini ko jaata hai. Disk par save
   nahi hota, lekin private cheezein chhupayi **nahi** jaati, isliye bolne se pehle unhe band karo.
 
+## Gestures
+`dance karo`, `wave karo`, `taali bajao`, `jump karo`, `stretch karo`, `namaste`, `so jao`.
+Khud bhi: idle gestures, sochna, girne par land, 3 minute cursor na hile to so jaana.
+
+## Awaaz
+Tray > Awaaz. Default Gemini TTS ki `Leda` voice (anime style). API key na ho ya TTS fail ho to
+Windows ki awaaz. Gemini awaaz ke liye Shushi ka har jawab (saved memory wale bhi) Google ko jaata hai.
+`settings.json` mein `voiceStyle` se bolne ka andaaz badal sakte ho.
+
 ## Apna model
 VRoid Studio (free) mein banao, VRM export karo, aur `assets/models/shushi.vrm` naam se rakho
 (ya tray > "Model badlo").
