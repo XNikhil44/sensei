@@ -169,7 +169,7 @@ const ALL = {
     drop: 1, turn: 0.65, face: { relaxed: 0.5, happy: t % 8 > 6 ? 0.8 : 0 } }) },
   // karwat lekar, ghutne mode, haath par sir; pair dheere hilte hain
   lie: { seconds: 25, pose: (t) => ({
-    bones: { neck: [0.05, 0, -0.2], head: [0.05, 0, -0.2 + sin(t * 1.1) * 0.05],
+    bones: { neck: [0.05, 0, 0.22], head: [0.05, 0, 0.18 + sin(t * 1.1) * 0.04],
       rightUpperArm: [-0.25, 0, 1.3], rightLowerArm: [0, 0.7, 0.1], leftUpperArm: [-1.0, 0, -1.0], leftLowerArm: [0, -2.2, -0.1],
       spine: [0.08, 0, 0],
       leftUpperLeg: [-0.85, 0, 0], rightUpperLeg: [-0.45, 0, 0],
@@ -177,7 +177,7 @@ const ALL = {
     drop: 1, roll: PI / 2, turn: 0.5, face: { relaxed: 0.7 } }) },
   // sikud kar sona: ghutne pet ke paas, dono haath gaal ke neeche
   sleep: { seconds: Infinity, pose: (t) => ({
-    bones: { neck: [0.2, 0, -0.12], head: [0.22, 0, -0.14], spine: [0.22, 0, 0], chest: [0.14 + sin(t * 1.3) * 0.035, 0, 0],
+    bones: { neck: [0.18, 0, 0.2], head: [0.2, 0, 0.16], spine: [0.22, 0, 0], chest: [0.14 + sin(t * 1.3) * 0.035, 0, 0],
       leftUpperArm: [-1.15, 0, -1.0], leftLowerArm: [0, -2.2, -0.15], rightUpperArm: [-1.15, 0, 1.0], rightLowerArm: [0, 2.2, 0.15],
       leftUpperLeg: [-1.35, 0, 0], rightUpperLeg: [-1.0, 0, 0], leftLowerLeg: [1.9, 0, 0], rightLowerLeg: [1.55, 0, 0],
       leftFoot: [0.4, 0, 0], rightFoot: [0.4, 0, 0] },
