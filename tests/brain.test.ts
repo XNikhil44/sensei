@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askGemini, transcribe, buildRequest, MAX_TURNS, type Turn } from '../src/shared/brain'
+import { askAboutScreen, askGemini, transcribe, buildRequest, MAX_TURNS, type Turn } from '../src/shared/brain'
 
 const reply = (status: number, body: unknown) =>
   (async () => new Response(JSON.stringify(body), { status })) as typeof fetch
@@ -29,6 +29,15 @@ describe('brain', () => {
     }) as typeof fetch
     await expect(transcribe('QUJD', 'k', 'm', spy)).resolves.toBe('namaste')
     expect(JSON.parse(sent).contents[0].parts[1].inlineData).toEqual({ mimeType: 'audio/wav', data: 'QUJD' })
+  })
+  it('screenshot JPEG ke roop mein bhejta hai', async () => {
+    let sent = ''
+    const spy = (async (_url: unknown, init?: RequestInit) => {
+      sent = init!.body as string
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }))
+    }) as typeof fetch
+    await askAboutScreen('ye kya hai', 'QUJD', 'k', 'm', spy)
+    expect(JSON.parse(sent).contents[0].parts[1].inlineData).toEqual({ mimeType: 'image/jpeg', data: 'QUJD' })
   })
   it('429 par saaf message deta hai', async () => {
     await expect(askGemini(hi, 'k', 'm', reply(429, {}))).rejects.toThrow('limit')

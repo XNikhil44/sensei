@@ -32,6 +32,11 @@ Model badalna ho to `%APPDATA%/sensei/settings.json` mein `geminiModel` likho.
 Memory PC par encrypted rehti hai. Normal chat ke saath saved facts aur goals Gemini ko bheje jaate hain.
 Mic ki awaaz bhi text banane ke liye Gemini ko jaati hai.
 
+## PC actions
+- `VS Code kholo`, `open YouTube`, `Downloads kholo`: sirf `src/shared/actions.ts` ki fixed list
+- `screen dekho, ye error kya hai`: poori screen ka ek screenshot Gemini ko jaata hai. Disk par save
+  nahi hota, lekin private cheezein chhupayi **nahi** jaati, isliye bolne se pehle unhe band karo.
+
 ## Apna model
 VRoid Studio (free) mein banao, VRM export karo, aur `assets/models/shushi.vrm` naam se rakho
 (ya tray > "Model badlo").
@@ -43,7 +48,8 @@ VRM Public License 1.0).
 - [x] Phase 1: desktop avatar
 - [x] Phase 2: Gemini text chat, bol kar jawab, lip-sync; mic se baat
 - [x] Phase 3: focus timer, goals, encrypted memory
-- [ ] Phase 4: apps kholna, screen padhna, browser agent, teaching board
+- [x] Phase 4a: apps kholna, screen dekhna
+- [ ] Phase 4b: teaching board, browser agent
 
 ## Test
     npm test

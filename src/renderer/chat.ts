@@ -37,6 +37,8 @@ $('chatForm').addEventListener('submit', async (e) => {
   busy = true
   text.value = ''
   add('user', message)
+  if (/screen (dekh|check)|dekho (meri )?screen|look at (my |the )?screen/i.test(message))
+    add('info', 'Poori screen ka ek screenshot Gemini ko jayega')
   const result = await sensei.chat(message)
   add(result.ok ? 'model' : 'info', result.ok ? result.text : result.error)
   busy = false

@@ -1,10 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, Tray } from 'electron'
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, shell, Tray } from 'electron'
+import { execFile } from 'node:child_process'
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createPet, release, step, type Area, type Pet } from '../shared/pet'
 import type { Frame, Result } from '../shared/ipc'
 import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '../shared/companion'
-import { askGemini, transcribe, DEFAULT_MODEL, MAX_TURNS, type Turn } from '../shared/brain'
+import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
+import { askAboutScreen, askGemini, transcribe, DEFAULT_MODEL, MAX_TURNS, type Turn } from '../shared/brain'
 
 const W = 260
 const H = 420
@@ -95,6 +97,44 @@ function checkTimer() {
   if (Notification.isSupported()) new Notification({ title: 'Shushi', body: done.message }).show()
 }
 
+// --- PC actions ---
+async function openTarget(target: Target): Promise<void> {
+  if (target.kind === 'url') return shell.openExternal(target.url)
+  if (target.kind === 'folder') {
+    const error = await shell.openPath(app.getPath(target.folder))
+    if (error) throw new Error(error)
+    return
+  }
+  // exe ka naam fixed list se aata hai, user ka koi text argument nahi banta
+  await new Promise<void>((resolve, reject) => {
+    const child = execFile(target.exe)
+    child.once('spawn', () => resolve())
+    child.once('error', reject)
+  })
+}
+
+/** Sirf maangne par ek screenshot. Disk par save nahi hota. */
+async function captureScreen(): Promise<string> {
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  const { width, height } = display.size
+  const scale = Math.min(display.scaleFactor, 1600 / width)
+  const hidden = [win, chatWin].filter((w): w is BrowserWindow => !!w && w.isVisible())
+  hidden.forEach((w) => w.hide()) // Shushi aur chat screenshot mein na aayein
+  try {
+    await new Promise((r) => setTimeout(r, 300))
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: Math.round(width * scale), height: Math.round(height * scale) }
+    })
+    const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0]
+    if (!source || source.thumbnail.isEmpty()) throw new Error('Screenshot nahi le paayi')
+    return source.thumbnail.toJPEG(80).toString('base64')
+  } finally {
+    hidden.forEach((w) => w.showInactive())
+    chatWin?.focus()
+  }
+}
+
 ipcMain.on('chat:open', openChat)
 ipcMain.handle('key:has', () => loadKey() !== null)
 ipcMain.handle('key:save', (_e, key: unknown): Result => {
@@ -113,11 +153,28 @@ ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
     win.webContents.send('pet:say', done.reply)
     return { ok: true, text: done.reply }
   }
+  const action = parseAction(message)
+  const speak = (text: string): Result => {
+    win.webContents.send('pet:say', text)
+    return { ok: true, text }
+  }
+  if (action?.type === 'unknownApp') return speak(`"${action.name}" meri list mein nahi hai. Main ye khol sakti hoon: ${OPEN_LIST}.`)
+  if (action?.type === 'open') {
+    try {
+      await openTarget(action.target)
+      return speak(`${action.label} khol rahi hoon.`)
+    } catch {
+      return { ok: false, error: `${action.label} nahi khul paya. Kya ye installed hai?` }
+    }
+  }
   const key = loadKey()
   if (!key) return { ok: false, error: 'Pehle API key daalo' }
   const next: Turn[] = [...history, { role: 'user', text: message.slice(0, 2000) }]
   try {
-    const text = await askGemini(next, key, readSettings().geminiModel ?? DEFAULT_MODEL, fetch, context(memory))
+    const model = readSettings().geminiModel ?? DEFAULT_MODEL
+    const text = action?.type === 'screen'
+      ? await askAboutScreen(action.question, await captureScreen(), key, model)
+      : await askGemini(next, key, model, fetch, context(memory))
     history = [...next, { role: 'model' as const, text }].slice(-MAX_TURNS * 2)
     win.webContents.send('pet:say', text)
     return { ok: true, text }
