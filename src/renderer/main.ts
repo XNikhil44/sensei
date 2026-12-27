@@ -9,9 +9,9 @@ declare global {
   interface Window { sensei: Bridge }
 }
 
-const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
 // thoda zyada resolution par banao: kinare chikne dikhte hain
-renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.5, 3))
+renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.25, 2))
 renderer.setSize(innerWidth, innerHeight)
 document.body.appendChild(renderer.domElement)
 
@@ -54,11 +54,19 @@ let clickThrough: boolean | null = null
 /** jhaankte waqt neeche ke itne pixel chhupe hain */
 let hidden = 0
 let pressedAt: number | null = null
+let lookedAt = 0
+let lookedX = NaN
+let lookedY = NaN
 
-function updateClickThrough() {
+function updateClickThrough(now: number) {
   const gl = renderer.getContext()
   const ratio = renderer.getPixelRatio()
   const { cursorX: x, cursorY: y } = frame
+  // readPixels GPU ko rokta hai: cursor hile tab, warna second mein 10 baar
+  if (pressedAt === null && x === lookedX && y === lookedY && now - lookedAt < 100) return
+  lookedAt = now
+  lookedX = x
+  lookedY = y
   let solid = pressedAt !== null
   if (!solid && x >= 0 && y >= 0 && x < innerWidth && y < innerHeight - hidden) {
     gl.readPixels(Math.floor(x * ratio), gl.drawingBufferHeight - 1 - Math.floor(y * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
@@ -122,8 +130,9 @@ async function start() {
   let lastBusy: boolean | null = null
   renderer.setAnimationLoop((now) => {
     const dt = Math.max(0, (now - last) / 1000)
-    // hamesha ~60 fps; tez monitor par isse zyada ki zaroorat nahi
-    if (dt < 1 / 75) return
+    // harkat mein ~60 fps, aaram mein ~30: CPU/GPU aadha
+    const resting = frame.mode === 'idle' && avatar.calm && avatar.mouth === null && !press
+    if (dt < (resting ? 1 / 36 : 1 / 75)) return
     avatar.mouth = speech.mouth(now / 1000)
     last = now
     const step = Math.min(dt, 0.05)
@@ -145,7 +154,7 @@ async function start() {
       x: ((headPos.x - camera.left) / (camera.right - camera.left)) * innerWidth,
       y: screenY(headPos.y + 0.04), tilt, facing
     }, avatar.fx, avatar.paintsBlush ? 0 : avatar.blush)
-    updateClickThrough()
+    updateClickThrough(now)
   })
 }
 

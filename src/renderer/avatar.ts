@@ -82,6 +82,12 @@ export class Avatar {
 
   get busy() { return this.gesture !== null }
 
+  /** khadi, baithi ya soti hui: dheemi saans ke liye 30 fps kaafi hai */
+  get calm() {
+    const g = this.gesture
+    return !g || ((g.name === 'sleep' || g.name === 'airSit') && g.t > 2)
+  }
+
   async load(bytes: Uint8Array) {
     const loader = new GLTFLoader()
     loader.register((p) => new VRMLoaderPlugin(p))

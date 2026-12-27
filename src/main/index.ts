@@ -498,6 +498,8 @@ ipcMain.on('pet:busy', (event, busy: unknown) => {
 
 function loop() {
   let placed = { x: NaN, y: NaN }
+  let sent = ''
+  let sentAt = 0
   let last = Date.now()
   setInterval(() => {
     if (win.isDestroyed() || win.webContents.isDestroyed()) return
@@ -540,7 +542,14 @@ function loop() {
     if (pet.mode === 'walk') {
       frame.travel = { distance: Math.abs(pet.x - pet.startX), total: Math.abs(pet.targetX - pet.startX) }
     }
-    win.webContents.send('pet:frame', frame)
+    // kuch badla hi nahi to bhejne ki zaroorat nahi
+    const packed = JSON.stringify(frame)
+    // (aadhe second mein ek baar phir bhi: renderer der se taiyar ho to chhoot na jaaye)
+    if (packed !== sent || now - sentAt > 500) {
+      sent = packed
+      sentAt = now
+      win.webContents.send('pet:frame', frame)
+    }
     if (pendingGesture && pet.mode === 'idle') win.webContents.send('pet:gesture', pendingGesture)
     pendingGesture = null
   }, 16)

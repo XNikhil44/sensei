@@ -102,6 +102,7 @@ def main():
     parser.add_argument("--image")
     parser.add_argument("--camera", type=int, default=0)
     args = parser.parse_args()
+    cv2.setNumThreads(2)  # baaki cores app ke liye
     recognizer = Recognizer()
 
     if args.image:
@@ -118,12 +119,18 @@ def main():
     if camera is None:
         emit(type="error", message=problem)
         return 1
+    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     emit(type="ready")
     failures = 0
     last = 0.0
     try:
         while not stop.is_set():
-            ok, frame = camera.read()  # lagataar padho, warna purane frame milte hain
+            # grab se purane frame hat-te hain; decode sirf jab padhna ho
+            due = time.monotonic() - last >= 0.35
+            ok = camera.grab()
+            if ok and due:
+                ok, frame = camera.retrieve()
             if not ok:
                 failures += 1
                 if failures > 50:
@@ -132,7 +139,7 @@ def main():
                 time.sleep(0.1)
                 continue
             failures = 0
-            if time.monotonic() - last >= 0.35:
+            if due:
                 last = time.monotonic()
                 report(recognizer.read(frame))
             time.sleep(0.03)
