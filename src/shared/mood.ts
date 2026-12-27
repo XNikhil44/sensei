@@ -57,5 +57,7 @@ export function cameraCommand(text: string): 'on' | 'off' | 'ask' | null {
   if (/^(?:camera|mood detection) (?:on|chalu|start)(?: karo| kar do)?$/i.test(s)) return 'on'
   if (/^(?:camera|mood detection) (?:off|band|stop)(?: karo| kar do)?$/i.test(s)) return 'off'
   if (/^(?:mera mood (?:kya hai|batao|kaisa hai)|what(?:'s| is) my mood)$/i.test(s)) return 'ask'
+  if (/^(?:(?:mera )?(?:chehra|face) dikh (?:raha|rahi)(?: hai)?(?: ya nahi| nahi(?: raha)?)?|(?:kya )?(?:tum )?mujhe dekh (?:sakti|rahi) ho(?: kya)?|camera chalu hai(?: kya)?)$/i.test(s)) return 'ask'
+  if (/^chehra dikh nahi raha$/i.test(s)) return 'ask'
   return null
 }
