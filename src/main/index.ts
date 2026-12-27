@@ -259,6 +259,7 @@ function chatter() {
 // --- Chehre se mood (camera sirf user ke chalu karne par) ---
 let watcher: Watcher | null = null
 let mood = emptyMood()
+let cameraReady = false
 
 const MOOD_GESTURES: Record<MoodEvent, GestureName> = {
   happy: 'giggle', sad: 'heart', angry: 'think', surprised: 'lookAround', fearful: 'heart', back: 'wave'
@@ -274,20 +275,27 @@ function seen(reading: Reading) {
 }
 
 function setCamera(on: boolean): string {
-  if (on === !!watcher) return on ? 'Camera pehle se chalu hai.' : 'Camera band hi hai.'
+  if (on === !!watcher) {
+    if (!on) return 'Camera band hi hai.'
+    return cameraReady ? 'Camera chalu hai.' : 'Camera abhi khul raha hai, thoda ruko.'
+  }
+  cameraReady = false
   if (on) {
     mood = emptyMood()
     watcher = watchFace(join(app.getAppPath(), 'emotion', 'emotion.py'), seen, (error) => {
       watcher = null
       createMenu()
       void say(error)
+    }, () => {
+      cameraReady = true
+      void say('Camera khul gaya, ab main tumhe dekh sakti hoon.')
     })
   } else {
     watcher?.stop()
     watcher = null
   }
   createMenu()
-  return on ? 'Camera chalu. Video PC se bahar nahi jaati. "camera band" likhne par band.' : 'Camera band kar diya.'
+  return on ? 'Camera khol rahi hoon... Video PC se bahar nahi jaati.' : 'Camera band kar diya.'
 }
 
 // --- Memory (disk par encrypted) ---
@@ -369,7 +377,8 @@ ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
   const camera = cameraCommand(message)
   if (camera) {
     const text = camera === 'ask'
-      ? (watcher ? describeMood(mood) : 'Camera band hai. "camera on" likho to dekh kar bataungi.')
+      ? (!watcher ? 'Camera band hai. "camera on" likho to dekh kar bataungi.'
+        : cameraReady ? describeMood(mood) : 'Camera abhi khul raha hai, thoda ruko.')
       : setCamera(camera === 'on')
     void say(text)
     return { ok: true, text }

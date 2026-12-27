@@ -65,6 +65,31 @@ class Recognizer:
         return LABELS[best], round(float(odds[best]), 3)
 
 
+def open_camera(index):
+    """Camera kholo aur pakka karo ki sach mein tasveer aa rahi hai."""
+    apis = [("DirectShow", cv2.CAP_DSHOW), ("Media Foundation", cv2.CAP_MSMF)] if sys.platform == "win32" \
+        else [("default", cv2.CAP_ANY)]
+    opened = False
+    for name, api in apis:
+        print(f"Camera {index} khol rahi hoon ({name})", file=sys.stderr, flush=True)
+        camera = cv2.VideoCapture(index, api)
+        if not camera.isOpened():
+            camera.release()
+            continue
+        opened = True
+        # pehle kuch frame aksar kaale hote hain, 3 second tak dekho
+        until = time.monotonic() + 3
+        while time.monotonic() < until:
+            ok, frame = camera.read()
+            if ok and frame.mean() > 8:
+                return camera, None
+            time.sleep(0.05)
+        camera.release()
+    if opened:
+        return None, "Camera se kaali tasveer aa rahi hai. Lens ka shutter, camera privacy key ya Lenovo Vantage check karo."
+    return None, "Camera nahi khula. Windows Settings > Privacy > Camera mein desktop apps ko ijazat do, aur Zoom jaisi apps band karo."
+
+
 def report(result):
     if result is None:
         emit(type="noface")
@@ -89,9 +114,9 @@ def main():
 
     stop = threading.Event()
     threading.Thread(target=lambda: (sys.stdin.read(), stop.set()), daemon=True).start()
-    camera = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY)
-    if not camera.isOpened():
-        emit(type="error", message="Camera nahi khula (kisi aur app mein chalu ho sakta hai)")
+    camera, problem = open_camera(args.camera)
+    if camera is None:
+        emit(type="error", message=problem)
         return 1
     emit(type="ready")
     failures = 0

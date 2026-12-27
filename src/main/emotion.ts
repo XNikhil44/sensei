@@ -12,20 +12,31 @@ function pythons(): [string, string[]][] {
   return process.platform === 'win32' ? [['python', []], ['py', ['-3']]] : [['python3', []], ['python', []]]
 }
 
-export function watchFace(script: string, onReading: (r: Reading) => void, onStop: (error: string) => void): Watcher {
+export function watchFace(
+  script: string, onReading: (r: Reading) => void, onStop: (error: string) => void,
+  onReady: () => void = () => {}, patience = 30_000
+): Watcher {
   let child: ChildProcess | null = null
   let stopped = false
   let failed = ''
+  // camera na khule to hamesha "chalu" na dikhe
+  const deadline = setTimeout(() => {
+    if (stopped) return
+    stopped = true
+    child?.kill()
+    onStop(`Camera ${patience / 1000} second mein nahi khula. Terminal mein python emotion/emotion.py chala kar dekho.`)
+  }, patience)
 
   const start = (options: [string, string[]][]) => {
     const [[exe, args], ...rest] = options
     let heard = false
-    child = spawn(exe, [...args, script], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    child = spawn(exe, [...args, script], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true })
     const done = (error: string) => {
       if (stopped) return
       // ye Python nahi mila (ya Windows ka khali shortcut tha) to agla try karo
       if (!heard && rest.length) return start(rest)
       stopped = true
+      clearTimeout(deadline)
       onStop(error)
     }
     let ended = false
@@ -37,7 +48,8 @@ export function watchFace(script: string, onReading: (r: Reading) => void, onSto
         const data = JSON.parse(line) as { type: string; emotion?: Emotion; message?: string }
         heard = true
         if (stopped) return
-        if (data.type === 'face' && data.emotion) onReading(data.emotion)
+        if (data.type === 'ready') { clearTimeout(deadline); onReady() }
+        else if (data.type === 'face' && data.emotion) onReading(data.emotion)
         else if (data.type === 'noface') onReading('noface')
         else if (data.type === 'error') failed = data.message ?? 'Camera mein gadbad hui'
       } catch { /* JSON nahi to chhodo */ }
@@ -48,6 +60,7 @@ export function watchFace(script: string, onReading: (r: Reading) => void, onSto
   return {
     stop() {
       stopped = true
+      clearTimeout(deadline)
       child?.stdin?.end() // Python camera chhod kar khud band hota hai
       const last = child
       setTimeout(() => { if (last?.exitCode === null) last.kill() }, 2000).unref()
