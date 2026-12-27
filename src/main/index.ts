@@ -8,6 +8,8 @@ import type { Frame, Result } from '../shared/ipc'
 import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '../shared/companion'
 import { findLedge, followLedge, type Win } from '../shared/ledge'
 import { windowLister } from './windows'
+import { watchFace, type Watcher } from './emotion'
+import { cameraCommand, describeMood, emptyMood, MOOD_LINES, observe, type MoodEvent, type Reading } from '../shared/mood'
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
 import { gestureFor, GESTURES, gestureSeconds, parseGesture, type GestureName } from '../shared/gestures'
 import { pickIdle } from '../shared/gestures'
@@ -254,6 +256,40 @@ function chatter() {
   }, (4 + Math.random() * 4) * 60_000)
 }
 
+// --- Chehre se mood (camera sirf user ke chalu karne par) ---
+let watcher: Watcher | null = null
+let mood = emptyMood()
+
+const MOOD_GESTURES: Record<MoodEvent, GestureName> = {
+  happy: 'giggle', sad: 'heart', angry: 'think', surprised: 'lookAround', fearful: 'heart', back: 'wave'
+}
+
+function seen(reading: Reading) {
+  const next = observe(mood, reading, Date.now())
+  mood = next.mood
+  // focus ke waqt chup
+  if (!next.event || memory.focus || readSettings().quiet || chatWin?.isFocused() || pet.mode !== 'idle') return
+  const lines = MOOD_LINES[next.event]
+  void say(lines[Math.floor(Math.random() * lines.length)], { cache: true, gesture: MOOD_GESTURES[next.event] })
+}
+
+function setCamera(on: boolean): string {
+  if (on === !!watcher) return on ? 'Camera pehle se chalu hai.' : 'Camera band hi hai.'
+  if (on) {
+    mood = emptyMood()
+    watcher = watchFace(join(app.getAppPath(), 'emotion', 'emotion.py'), seen, (error) => {
+      watcher = null
+      createMenu()
+      void say(error)
+    })
+  } else {
+    watcher?.stop()
+    watcher = null
+  }
+  createMenu()
+  return on ? 'Camera chalu. Video PC se bahar nahi jaati. "camera band" likhne par band.' : 'Camera band kar diya.'
+}
+
 // --- Memory (disk par encrypted) ---
 const memoryFile = () => join(app.getPath('userData'), 'memory.bin')
 let memory: Memory = emptyMemory()
@@ -330,6 +366,14 @@ ipcMain.handle('key:save', (_e, key: unknown): Result => {
 })
 ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
   if (typeof message !== 'string' || !message.trim()) return { ok: false, error: 'Message khali hai' }
+  const camera = cameraCommand(message)
+  if (camera) {
+    const text = camera === 'ask'
+      ? (watcher ? describeMood(mood) : 'Camera band hai. "camera on" likho to dekh kar bataungi.')
+      : setCamera(camera === 'on')
+    void say(text)
+    return { ok: true, text }
+  }
   const command = parseCommand(message)
   if (command) {
     const done = apply(memory, command, Date.now())
@@ -408,7 +452,12 @@ function createTray() {
   for (let i = 0; i < px.length; i += 4) px.set([180, 105, 255, 255], i) // BGRA pink
   tray = new Tray(nativeImage.createFromBitmap(px, { width: 16, height: 16 }))
   tray.setToolTip('SENSEI - Shushi')
-  tray.setContextMenu(Menu.buildFromTemplate([
+  createMenu()
+}
+
+/** camera ka tick sahi rahe isliye menu dobara bana sakte hain */
+function createMenu() {
+  tray?.setContextMenu(Menu.buildFromTemplate([
     { label: 'Chat kholo', click: openChat },
     { label: 'Shushi ko wapas lao', click: () => { perched = false; doing = null; seat = 0; pet = createPet(area()); win.showInactive() } },
     { label: 'Model badlo (.vrm)...', click: chooseModel },
@@ -421,6 +470,8 @@ function createTray() {
         void say('Hello! Meri ye awaaz kaisi lagi?')
       }
     })) },
+    { label: 'Camera se mood pehchano', type: 'checkbox', checked: !!watcher,
+      click: (item) => { void say(setCamera(item.checked)) } },
     { label: 'Dance', click: () => { getDown(); gesture('dance') } },
     { label: 'Chup raho (dialogues band)', type: 'checkbox', checked: !!readSettings().quiet,
       click: (item) => writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), quiet: item.checked })) },
@@ -548,4 +599,5 @@ else app.whenReady().then(() => {
   chatter()
 })
 
+app.on('will-quit', () => watcher?.stop())
 app.on('window-all-closed', () => app.quit())

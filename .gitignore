@@ -5,3 +5,4 @@ dist/
 .env
 assets/animations/*.vrma
 assets/animations/*.json
+__pycache__/

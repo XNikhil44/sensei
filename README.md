@@ -63,6 +63,22 @@ Tray > Awaaz. Default Gemini TTS ki `Leda` voice (anime style). API key na ho ya
 Windows ki awaaz. Gemini awaaz ke liye Shushi ka har jawab (saved memory wale bhi) Google ko jaata hai.
 `settings.json` mein `voiceStyle` se bolne ka andaaz badal sakte ho.
 
+## Mood pehchanna (camera)
+Shushi tumhare chehre ka expression dekh kar react karti hai: khush, udaas, gussa, hairaan, ghabraaya, aur thodi der baad wapas aane par welcome.
+
+Ek baar (Python 3.10+ chahiye):
+
+    pip install -r emotion/requirements.txt
+
+Phir tray > `Camera se mood pehchano`, ya chat mein `camera on`. `camera band` se band, `mera mood kya hai` se poochho.
+
+- Camera har baar app khulne par **band** rehta hai.
+- Video ya photo disk par save nahi hoti aur internet par nahi jaati; pehchaan PC par hoti hai.
+- Shushi jo line bolti hai wo awaaz banane ke liye Gemini TTS ko ja sakti hai (line se mood ka andaaza lag sakta hai). Na chahiye to tray > Awaaz > Windows.
+- Expression se andaaza hai, mann ki baat nahi. Kam roshni ya tedhe chehre par galat ho sakta hai.
+
+Models [OpenCV Zoo](https://github.com/opencv/opencv_zoo) se: YuNet face detector (MIT) aur MobileFaceNet expression model (Apache 2.0).
+
 ## Baithana
 Use pakad kar uthao aur kamar ko kisi app window ke upari kinare ya taskbar ke paas laakar chhodo, wahan baith jaayegi. Baaki jagah chhodne par neeche aa jaati hai. Window hilao to saath chalti hai; window band, minimize, maximize ya dhak jaaye to utar aati hai. Chat mein `utho` likhne par bhi utarti hai.
 
