@@ -34,6 +34,9 @@ describe('mood', () => {
   it('commands', () => {
     expect(cameraCommand('camera on karo')).toBe('on')
     expect(cameraCommand('camera band')).toBe('off')
+    expect(cameraCommand('camera kholo')).toBe('on')
+    expect(cameraCommand('open camera')).toBe('on')
+    expect(cameraCommand('can u see my face?')).toBe('ask')
     expect(cameraCommand('mera mood kya hai?')).toBe('ask')
     for (const q of ['Chehra dikh nahi raha?', 'mera chehra dikh raha hai?', 'tum mujhe dekh sakti ho?', 'camera chalu hai kya']) {
       expect(cameraCommand(q)).toBe('ask')

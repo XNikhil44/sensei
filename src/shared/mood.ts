@@ -54,7 +54,10 @@ export function describeMood(mood: Mood): string {
 
 export function cameraCommand(text: string): 'on' | 'off' | 'ask' | null {
   const s = text.trim().replace(/^shushi[, ]+/i, '').replace(/[.!?।]+$/, '')
-  if (/^(?:camera|mood detection) (?:on|chalu|start)(?: karo| kar do)?$/i.test(s)) return 'on'
+  if (/^(?:camera|mood detection) (?:on|chalu|start|kholo|khol do)(?: karo| kar do)?$/i.test(s)) return 'on'
+  if (/^(?:open|start|turn on) (?:the |my )?camera$/i.test(s)) return 'on'
+  // sawaal se camera khud chalu nahi hota, sirf haal batati hai
+  if (/^(?:can (?:you|u) see (?:me|my face)|are (?:you|u) seeing me)$/i.test(s)) return 'ask'
   if (/^(?:camera|mood detection) (?:off|band|stop)(?: karo| kar do)?$/i.test(s)) return 'off'
   if (/^(?:mera mood (?:kya hai|batao|kaisa hai)|what(?:'s| is) my mood)$/i.test(s)) return 'ask'
   if (/^(?:(?:mera )?(?:chehra|face) dikh (?:raha|rahi)(?: hai)?(?: ya nahi| nahi(?: raha)?)?|(?:kya )?(?:tum )?mujhe dekh (?:sakti|rahi) ho(?: kya)?|camera chalu hai(?: kya)?)$/i.test(s)) return 'ask'

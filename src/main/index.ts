@@ -428,7 +428,9 @@ ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
     const model = readSettings().geminiModel ?? DEFAULT_MODEL
     const text = action?.type === 'screen'
       ? await askAboutScreen(action.question, await captureScreen(), key, model)
-      : await askGemini(next, key, model, fetch, context(memory))
+      : await askGemini(next, key, model, fetch, [context(memory),
+        // sirf chalu/band; chehra ya mood Google ko nahi jaata
+        `Camera abhi ${!watcher ? 'band' : cameraReady ? 'chalu' : 'khul raha'} hai.`].filter(Boolean).join('\n\n'))
     history = [...next, { role: 'model' as const, text }].slice(-MAX_TURNS * 2)
     void say(text)
     return { ok: true, text }
