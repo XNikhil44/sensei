@@ -1,13 +1,13 @@
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, shell, Tray } from 'electron'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createPet, release, step, stroll, walkCommand, type Area, type Pet } from '../shared/pet'
 import type { Frame, Result } from '../shared/ipc'
 import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '../shared/companion'
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
-import { gestureFor, GESTURES, parseGesture, type GestureName } from '../shared/gestures'
+import { gestureFor, GESTURES, gestureSeconds, parseGesture, type GestureName } from '../shared/gestures'
 import { pickIdle } from '../shared/gestures'
 import { DEFAULT_STYLE, DEFAULT_VOICE, streamSpeech, VOICES } from '../shared/voice'
 import { pokeEvent, react, type Event } from '../shared/reactions'
@@ -84,7 +84,7 @@ function hold(seconds: number) {
 
 let pendingGesture: GestureName | null = null
 function gesture(name: GestureName) {
-  const { seconds } = GESTURES[name]
+  const seconds = gestureSeconds(name, clipSeconds)
   hold(Number.isFinite(seconds) ? seconds + 0.5 : 3600)
   doing = { name, age: 0, auto: false }
   // Send the idle frame first, otherwise a tap mid-stride cancels its own gesture.
@@ -99,6 +99,7 @@ function taskbarHeight(): number {
   return Math.max(0, bounds.y + bounds.height - (workArea.y + workArea.height))
 }
 let doing: { name: GestureName; age: number; auto: boolean } | null = null
+let clipSeconds: Record<string, number> = {}
 let nextIdle = 8
 let still = 0
 let lastCursor = ''
@@ -116,7 +117,7 @@ function life(dt: number, cursor: { x: number; y: number }) {
     if (wake) {
       pet = { ...pet, timer: 3 }
       gesture('stretch')
-    } else if (doing.age > GESTURES[doing.name].seconds || pet.mode !== 'idle') doing = null
+    } else if (doing.age > gestureSeconds(doing.name, clipSeconds) || pet.mode !== 'idle') doing = null
   } else if (pet.mode === 'idle' && !grab) {
     if (still > 180) {
       gesture('sleep')
@@ -385,6 +386,7 @@ ipcMain.on('pet:busy', (event, busy: unknown) => {
 })
 
 function loop() {
+  let placed = { x: NaN, y: NaN }
   let last = Date.now()
   setInterval(() => {
     if (win.isDestroyed() || win.webContents.isDestroyed()) return
@@ -418,7 +420,10 @@ function loop() {
     life(dt, cursor)
     const x = Math.round(pet.x)
     const y = Math.round(pet.y + seat)
-    win.setBounds({ x, y, width: W, height: H })
+    if (x !== placed.x || y !== placed.y) {
+      placed = { x, y }
+      win.setBounds({ x, y, width: W, height: H })
+    }
     const frame: Frame = { mode: pet.mode, facing: pet.facing, dip: Math.round(seat), cursorX: cursor.x - x, cursorY: cursor.y - y, x, y, vx: pet.vx, vy: pet.vy }
     if (pet.mode === 'walk') {
       frame.travel = { distance: Math.abs(pet.x - pet.startX), total: Math.abs(pet.targetX - pet.startX) }
@@ -430,6 +435,16 @@ function loop() {
 }
 
 ipcMain.handle('model:load', () => readFileSync(modelPath()))
+ipcMain.handle('anim:load', () => {
+  const dir = join(app.getAppPath(), 'assets', 'animations')
+  if (!existsSync(dir)) return {}
+  return Object.fromEntries(readdirSync(dir)
+    .filter((file) => file.toLowerCase().endsWith('.vrma'))
+    .map((file) => [file.slice(0, -5), readFileSync(join(dir, file))]))
+})
+ipcMain.on('anim:lengths', (_e, lengths: unknown) => {
+  if (lengths && typeof lengths === 'object') clipSeconds = lengths as Record<string, number>
+})
 ipcMain.on('window:click-through', (_e, on: boolean) => win.setIgnoreMouseEvents(on, { forward: true }))
 ipcMain.on('drag:start', (_e, hipY: unknown) => {
   const c = screen.getCursorScreenPoint()

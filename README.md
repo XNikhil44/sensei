@@ -63,6 +63,9 @@ Tray > Awaaz. Default Gemini TTS ki `Leda` voice (anime style). API key na ho ya
 Windows ki awaaz. Gemini awaaz ke liye Shushi ka har jawab (saved memory wale bhi) Google ko jaata hai.
 `settings.json` mein `voiceStyle` se bolne ka andaaz badal sakte ho.
 
+## Ready-made animations
+`assets/animations/` mein `.vrma` file daalo (naam gesture wala). Details wahan ke README mein.
+
 ## Apna model
 VRoid Studio (free) mein banao, VRM export karo, aur `assets/models/shushi.vrm` naam se rakho
 (ya tray > "Model badlo").

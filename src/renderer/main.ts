@@ -115,6 +115,7 @@ window.sensei.onBubble((text) => {
 
 async function start() {
   await avatar.load(await window.sensei.loadModel())
+  window.sensei.animationLengths(await avatar.loadClips(await window.sensei.loadAnimations()))
   scene.add(avatar.root)
   fitCamera()
   let last = performance.now()

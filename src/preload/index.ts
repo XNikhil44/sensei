@@ -4,6 +4,8 @@ import type { GestureName } from '../shared/gestures'
 
 const bridge: Bridge = {
   loadModel: () => ipcRenderer.invoke('model:load'),
+  loadAnimations: () => ipcRenderer.invoke('anim:load'),
+  animationLengths: (seconds) => ipcRenderer.send('anim:lengths', seconds),
   onFrame: (cb) => { ipcRenderer.on('pet:frame', (_e, f: Frame) => cb(f)) },
   setPoseBusy: (busy) => ipcRenderer.send('pet:busy', busy),
   setClickThrough: (on) => ipcRenderer.send('window:click-through', on),

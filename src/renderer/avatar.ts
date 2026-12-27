@@ -2,10 +2,11 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { VRM, VRMLoaderPlugin, VRMUtils, type VRMHumanBoneName } from '@pixiv/three-vrm'
 import type { Frame } from '../shared/ipc'
-import { GESTURES, weight, type Bone, type Effect, type Face, type GestureName, type Hand, type Pose, type V3 } from '../shared/gestures'
+import { GESTURES, gestureSeconds, weight, type Bone, type Effect, type Face, type GestureName, type Hand, type Pose, type V3 } from '../shared/gestures'
 import { swing, type Swing } from '../shared/physics'
 import { stride, VIEW_SCALE, WALK_YAW, type Leg } from '../shared/stride'
 import { styleShushi } from './shushi'
+import { Clips } from './clips'
 
 const IDENTITY = new THREE.Quaternion()
 const X_AXIS = new THREE.Vector3(1, 0, 0)
@@ -61,6 +62,9 @@ export class Avatar {
   private current = new Map<Bone, THREE.Euler>()
   private lift = 0
   private lieTurn = 0
+  readonly clips = new Clips()
+  private idleBlend = 0
+  private clipSeconds: Record<string, number> = {}
   /** lete hue itna aur jhukna ki sir bhi taskbar ko chhuye */
   private tip = 0
   private neckPoint = new THREE.Vector3()
@@ -111,6 +115,11 @@ export class Avatar {
     this.root.add(this.pivot)
     this.outfit = styleShushi(this.vrm)
     if (this.vrm.lookAt) this.vrm.lookAt.target = this.look
+  }
+
+  async loadClips(files: Record<string, Uint8Array>) {
+    await this.clips.load(this.vrm, files)
+    return (this.clipSeconds = this.clips.seconds())
   }
 
   play(name: GestureName) {
@@ -218,7 +227,7 @@ export class Avatar {
     this.lastMode = f.mode
     this.held = f.mode === 'drag' ? this.held + dt : 0
     if (f.mode !== 'idle' && this.gesture) this.gesture = null
-    if (this.gesture && (this.gesture.t += dt) >= GESTURES[this.gesture.name].seconds) this.gesture = null
+    if (this.gesture && (this.gesture.t += dt) >= gestureSeconds(this.gesture.name, this.clipSeconds)) this.gesture = null
   }
 
   update(dt: number, f: Frame, viewW: number, viewH: number) {
@@ -232,8 +241,13 @@ export class Avatar {
     else this.pendulum = { angle: this.pendulum.angle * Math.exp(-dt * 12), speed: 0 }
     
     const g = this.gesture
-    const pose: Pose | null = g ? GESTURES[g.name].pose(g.t) : null
-    const w = g ? weight(g.t, GESTURES[g.name].seconds, pose?.drop ? 1.3 : 0.45) : 0
+    const own: Pose | null = g ? GESTURES[g.name].pose(g.t) : null
+    // VRMA ho to haddiyan wahi chalati hai; chehra, effects aur taskbar par tikna hamara
+    const pose: Pose | null = own && g && this.clips.has(g.name)
+      ? { bones: {}, face: own.face, fx: own.fx, blush: own.blush, drop: own.drop, sink: own.sink }
+      : own
+    const w = g ? weight(g.t, gestureSeconds(g.name, this.clipSeconds), pose?.drop ? 1.3 : 0.45) : 0
+    this.clips.reset()
     const walk = f.mode === 'walk' && f.travel ? stride(f.travel, this.leg, viewH / (this.height * VIEW_SCALE)) : null
     if (walk) this.shyFacing = f.facing
     // Gather the hands during the initial turn and let them linger briefly
@@ -294,6 +308,10 @@ export class Avatar {
       }
       this.fingers(side, pose?.[side], ease, this.shy)
     }
+
+    this.idleBlend += ((f.mode === 'idle' && !g ? 1 : 0) - this.idleBlend) * (1 - Math.exp(-dt * 5))
+    if (!walk) this.clips.apply('idle', this.time, this.idleBlend)
+    if (g) this.clips.apply(g.name, g.t, w)
 
     // chalte waqt us taraf mudo
     const turn = 1 - Math.exp(-dt * (walk ? 14 : 10))

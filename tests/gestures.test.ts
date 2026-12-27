@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHARM_GESTURES, GESTURES, gestureFor, IDLE_GESTURES, pickIdle, REST_GESTURES, parseGesture, weight } from '../src/shared/gestures'
+import { CHARM_GESTURES, GESTURES, gestureFor, gestureSeconds, IDLE_GESTURES, pickIdle, REST_GESTURES, parseGesture, weight } from '../src/shared/gestures'
 import { streamSpeech } from '../src/shared/voice'
 
 describe('gestures', () => {
@@ -19,6 +19,15 @@ describe('gestures', () => {
     expect(parseGesture('dance kaise seekhun')).toBeNull()
     expect(gestureFor('Hello! Kaise ho?')).toBe('wave')
     expect(gestureFor('Array ek list hoti hai.')).toBeNull()
+  })
+})
+
+describe('vrma lambaai', () => {
+  it('chhote gesture clip tak, baithne/sone wale apne waqt tak', () => {
+    expect(gestureSeconds('wave', { wave: 7 })).toBe(7)
+    expect(gestureSeconds('wave', {})).toBe(GESTURES.wave.seconds)
+    expect(gestureSeconds('perch', { perch: 3 })).toBe(GESTURES.perch.seconds)
+    expect(gestureSeconds('sleep', { sleep: 3 })).toBe(Infinity)
   })
 })
 

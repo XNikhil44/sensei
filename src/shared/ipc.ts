@@ -24,6 +24,9 @@ export type Say = { text: string } | { pcm: Uint8Array; first: boolean }
 
 export interface Bridge {
   loadModel(): Promise<Uint8Array>
+  /** assets/animations ki VRMA files, naam ke hisaab se */
+  loadAnimations(): Promise<Record<string, Uint8Array>>
+  animationLengths(seconds: Record<string, number>): void
   onFrame(cb: (f: Frame) => void): void
   setPoseBusy(busy: boolean): void
   setClickThrough(on: boolean): void

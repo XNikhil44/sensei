@@ -241,6 +241,12 @@ const ALL = {
 export type GestureName = keyof typeof ALL
 export const GESTURES: Record<GestureName, Gesture> = ALL
 
+/** VRMA file ho to chhote gesture uski lambaai tak chalte hain; baithne/letne wale apne waqt tak loop */
+export function gestureSeconds(name: GestureName, clips: Partial<Record<string, number>>): number {
+  const { seconds, pose } = GESTURES[name]
+  return !Number.isFinite(seconds) || pose(0).drop ? seconds : clips[name] ?? seconds
+}
+
 /** shuru aur ant mein smooth; baithne/letne mein zyada waqt (blend) lagta hai */
 export const weight = (t: number, seconds: number, blend = 0.45) => {
   const x = max(0, min(1, t / blend, (seconds - t) / blend))
