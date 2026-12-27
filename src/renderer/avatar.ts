@@ -357,11 +357,13 @@ export class Avatar {
     this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag', walk?.beat, walk?.wrist, Math.max(this.blush, .32 * this.shy + .58 * (walk?.bashful ?? 0)))
     this.vrm.update(dt)
     if (!pose?.roll) this.tip *= Math.exp(-dt * 8)
-    if (pose?.drop) {
+    if (pose?.drop || f.sitting) {
       const floor = f.dip * (this.height * VIEW_SCALE) / viewH // taskbar ka upari kinara
       // poore transition mein body taskbar par tiki rahe, hawa mein na tairey
-      this.ground(1, floor, pose.seat && f.dip > 20 ? w : 0, tipping < 0.5 || pose.rest === undefined)
-      if (pose.rest !== undefined) this.level(pose.rest, tipping * ease)
+      // hawa mein baithi ho to kamar pehle frame se wahin tiki rahe jahan chhoda tha
+      const seat = f.sitting ? 1 : pose?.seat && f.dip > 20 ? w : 0
+      this.ground(1, floor, seat, tipping < 0.5 || pose?.rest === undefined)
+      if (pose?.rest !== undefined) this.level(pose.rest, tipping * ease)
     }
   }
 

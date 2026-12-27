@@ -39,6 +39,20 @@ export interface Gesture {
 
 const { sin, abs, PI, min, max } = Math
 
+// taskbar ke kinare seedha baithna: ghutne saath, pindli neeche latakti, haath god mein
+const perchPose = (t: number): Pose => {
+    const a = max(0, sin(t * 2.6)), b = max(0, -sin(t * 2.6))
+    return { bones: {
+      leftUpperLeg: [-1.5, 0, -0.035], rightUpperLeg: [-1.5, 0, 0.035],
+      leftLowerLeg: [1.5 - a * 0.5, 0, 0], rightLowerLeg: [1.5 - b * 0.5, 0, 0],
+      leftFoot: [a * 0.25, 0, 0], rightFoot: [b * 0.25, 0, 0],
+      leftUpperArm: [0, -0.18, -1.25], leftLowerArm: [0, -1.08, -0.6],
+      rightUpperArm: [0, 0.18, 1.25], rightLowerArm: [0, 1.08, 0.6],
+      spine: [0.04, 0, sin(t * 1.4) * 0.035], chest: [0.03, 0, 0],
+      head: [0.03, -0.2 + sin(t * 0.5) * 0.18, sin(t * 1.4) * 0.1] },
+      drop: 1, seat: true, turn: 0.35, face: { happy: t % 9 > 6 ? 0.9 : 0, relaxed: 0.45 }, fx: t % 9 > 6 ? 'notes' : undefined }
+}
+
 const ALL = {
   wave: { seconds: 2.4, pose: (t) => ({
     bones: { rightUpperArm: [0, 0, -0.25], rightLowerArm: [0, 0, -1.5 + sin(t * 11) * 0.4], rightHand: [0, 0, sin(t * 11 - 0.6) * 0.25],
@@ -142,18 +156,9 @@ const ALL = {
   // baithne/letne ke poses 3/4 ghoom kar, warna saamne se jaangh dikhti hi nahi.
   // drop = avatar body ka sabse neecha hissa taskbar par tika deta hai.
   // taskbar ke kinare seedha baithna: ghutne saath, pindli neeche latakti, haath god mein
-  perch: { seconds: 30, pose: (t) => {
-    const a = max(0, sin(t * 2.6)), b = max(0, -sin(t * 2.6))
-    return { bones: {
-      leftUpperLeg: [-1.5, 0, -0.035], rightUpperLeg: [-1.5, 0, 0.035],
-      leftLowerLeg: [1.5 - a * 0.5, 0, 0], rightLowerLeg: [1.5 - b * 0.5, 0, 0],
-      leftFoot: [a * 0.25, 0, 0], rightFoot: [b * 0.25, 0, 0],
-      leftUpperArm: [0, -0.18, -1.25], leftLowerArm: [0, -1.08, -0.6],
-      rightUpperArm: [0, 0.18, 1.25], rightLowerArm: [0, 1.08, 0.6],
-      spine: [0.04, 0, sin(t * 1.4) * 0.035], chest: [0.03, 0, 0],
-      head: [0.03, -0.2 + sin(t * 0.5) * 0.18, sin(t * 1.4) * 0.1] },
-      drop: 1, seat: true, turn: 0.35, face: { happy: t % 9 > 6 ? 0.9 : 0, relaxed: 0.45 }, fx: t % 9 > 6 ? 'notes' : undefined }
-  } },
+  perch: { seconds: 30, pose: (t) => perchPose(t) },
+  // jahan utha kar rakha wahin baithi rahe, jab tak dobara na uthao
+  airSit: { seconds: Infinity, pose: (t) => perchPose(t) },
   // ghutnon par baithna (seiza), haath god mein
   floorSit: { seconds: 25, pose: (t) => ({
     bones: {
@@ -276,7 +281,7 @@ const COMMANDS: [RegExp, GestureName][] = [
   [/^(?:neeche baitho|zameen par baitho)$/i, 'floorSit'],
   [/^(?:side mein baitho|araam se baitho)$/i, 'sideSit'],
   [/^(?:let jao|leto|lie down)$/i, 'lie'],
-  [/^(?:utho|khadi ho jao|jaag jao|stand up)$/i, 'nod'],
+  [/^(?:utho|khadi ho jao|jaag jao|stand up|neeche aao|neeche utro)$/i, 'nod'],
   [/^(?:wink)(?: karo| maaro)?$/i, 'wink'],
   [/^(?:sharmao|blush(?: karo)?)$/i, 'blush'],
   [/^(?:jhuko|jhuk(?: kar|ke) dekho)$/i, 'lean'],

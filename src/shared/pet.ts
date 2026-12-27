@@ -38,6 +38,23 @@ export function createPet(area: Area): Pet {
   return { x, y: area.floorY, vx: 0, vy: 0, mode: 'idle', facing: 0, timer: 3, startX: x, targetX: x }
 }
 
+/** baithte waqt kulhe kamar ke joint se itne pixel neeche */
+export const SIT_DROP = 25
+
+/**
+ * Chhodne par baithe ya gire? Dheere se floor ke upar chhoda to wahin baithti hai,
+ * zor se phenka ya floor ke paas chhoda to girti hai. `hipY` window ke andar kamar ki jagah hai,
+ * isliye window hilti hi nahi aur koi jhatka nahi lagta.
+ */
+export function sitSpot(p: Pet, hipY: number, height: number, area: Area, top: number): Pet | null {
+  const floor = area.floorY + height
+  const seat = p.y + hipY + SIT_DROP
+  if (Math.hypot(p.vx, p.vy) > 900 || seat > floor - 60) return null
+  // sar screen ke bahar na jaaye
+  const y = Math.max(seat, top + 230) - hipY - SIT_DROP
+  return { ...p, x: clamp(p.x, area.minX, area.maxX), y, vx: 0, vy: 0, mode: 'idle', facing: 0, timer: 3600 }
+}
+
 export function release(p: Pet): Pet {
   return { ...p, mode: 'fall', facing: 0, vx: clamp(p.vx, -MAX_THROW, MAX_THROW), vy: clamp(p.vy, -MAX_THROW, MAX_THROW) }
 }

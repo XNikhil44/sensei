@@ -135,7 +135,7 @@ async function start() {
     }
     renderer.render(scene, camera)
     // taskbar ki oonchai se kaafi zyada neeche hai to wo jhaank rahi hai
-    const cut = frame.dip > 90 ? frame.dip : 0
+    const cut = !frame.sitting && frame.dip > 90 ? frame.dip : 0
     if (cut !== hidden) {
       hidden = cut
       renderer.domElement.style.clipPath = cut ? `inset(0 0 ${cut}px 0)` : ''

@@ -63,6 +63,9 @@ Tray > Awaaz. Default Gemini TTS ki `Leda` voice (anime style). API key na ho ya
 Windows ki awaaz. Gemini awaaz ke liye Shushi ka har jawab (saved memory wale bhi) Google ko jaata hai.
 `settings.json` mein `voiceStyle` se bolne ka andaaz badal sakte ho.
 
+## Kahin bhi baithao
+Use pakad kar utha lo aur dheere se screen par kahin bhi chhod do, wahin baith jaayegi. Zor se phenko ya taskbar ke paas chhodo to neeche aa jaayegi. Chat mein `utho` likhne par bhi utar aati hai.
+
 ## Ready-made animations
 `assets/animations/` mein `.vrma` file daalo (naam gesture wala). Details wahan ke README mein.
 

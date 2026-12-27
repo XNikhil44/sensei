@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createPet, release, step, type Area, type Pet } from '../src/shared/pet'
+import { createPet, release, step, type Area, type Pet, sitSpot } from '../src/shared/pet'
 
 const area: Area = { minX: 0, maxX: 1000, floorY: 600 }
 const run = (p: Pet, seconds: number, rand = () => 0.5) => {
@@ -31,5 +31,26 @@ describe('pet', () => {
   it('drag ke dauran khud nahi hilti', () => {
     const p: Pet = { ...createPet(area), mode: 'drag', x: 10, y: 20 }
     expect(run(p, 2)).toEqual(p)
+  })
+})
+
+describe('kahin bhi baithna', () => {
+  const area = { minX: 0, maxX: 1500, floorY: 620 } // window 420, taskbar ka kinara 1040
+  const held = { ...createPet(area), x: 300, y: 200, vx: 0, vy: 0, mode: 'drag' as const }
+
+  it('dheere chhodne par kulhe wahin rehte hain', () => {
+    const spot = sitSpot(held, 200, 420, area, 0)!
+    expect(spot.y).toBe(200) // window wahin rehti hai
+    expect(spot.x).toBe(300)
+    expect(spot.mode).toBe('idle')
+  })
+
+  it('phenkne ya floor ke paas chhodne par girti hai', () => {
+    expect(sitSpot({ ...held, vx: 1200 }, 200, 420, area, 0)).toBeNull()
+    expect(sitSpot({ ...held, y: 800 }, 200, 420, area, 0)).toBeNull()
+  })
+
+  it('bahut upar chhodne par sar screen ke andar rehta hai', () => {
+    expect(sitSpot({ ...held, y: -300 }, 200, 420, area, 0)!.y + 225).toBe(230)
   })
 })

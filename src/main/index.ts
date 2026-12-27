@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createPet, release, step, stroll, walkCommand, type Area, type Pet } from '../shared/pet'
+import { createPet, release, SIT_DROP, sitSpot, step, stroll, walkCommand, type Area, type Pet } from '../shared/pet'
 import type { Frame, Result } from '../shared/ipc'
 import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '../shared/companion'
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
@@ -83,7 +83,21 @@ function hold(seconds: number) {
 }
 
 let pendingGesture: GestureName | null = null
+/** utha kar kahin baitha di gayi hai */
+let perched = false
+/** window ke neeche se baithne wali line tak (pixel) */
+let perchDip = 0
+
+function getDown() {
+  if (!perched) return false
+  perched = false
+  doing = null
+  pet = release(pet)
+  return true
+}
 function gesture(name: GestureName) {
+  // baithi hui hai to beech ke reactions use khada na karein
+  if (perched && name !== 'airSit') return
   const seconds = gestureSeconds(name, clipSeconds)
   hold(Number.isFinite(seconds) ? seconds + 0.5 : 3600)
   doing = { name, age: 0, auto: false }
@@ -130,7 +144,7 @@ function life(dt: number, cursor: { x: number; y: number }) {
 
   const now = doing && pet.mode === 'idle' && !grab ? GESTURES[doing.name].pose(0) : null
   // jhaankte waqt itna neeche ki kamar se upar hi dikhe
-  const target = now?.sink ? H * 0.45 : now?.drop ? taskbarHeight() : 0
+  const target = perched ? 0 : now?.sink ? H * 0.45 : now?.drop ? taskbarHeight() : 0
   seat += (target - seat) * (1 - Math.exp(-dt * 3.5))
 }
 
@@ -290,6 +304,7 @@ ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
     return { ok: true, text: done.reply }
   }
   const motion = walkCommand(message)
+  if ((motion || parseGesture(message)) && getDown()) return { ok: true, text: 'Ek second, neeche aati hoon!' }
   if (motion) {
     if (pet.mode === 'drag' || pet.mode === 'fall') return { ok: true, text: 'Pehle mujhe neeche aane do!' }
     if (motion === 'stop') {
@@ -361,7 +376,7 @@ function createTray() {
   tray.setToolTip('SENSEI - Shushi')
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Chat kholo', click: openChat },
-    { label: 'Shushi ko wapas lao', click: () => { pet = createPet(area()); win.showInactive() } },
+    { label: 'Shushi ko wapas lao', click: () => { perched = false; doing = null; seat = 0; pet = createPet(area()); win.showInactive() } },
     { label: 'Model badlo (.vrm)...', click: chooseModel },
     { label: 'Awaaz', submenu: [...VOICES, 'windows'].map((voice) => ({
       label: voice === 'windows' ? 'Windows (offline)' : voice,
@@ -372,7 +387,7 @@ function createTray() {
         void say('Hello! Meri ye awaaz kaisi lagi?')
       }
     })) },
-    { label: 'Dance', click: () => gesture('dance') },
+    { label: 'Dance', click: () => { getDown(); gesture('dance') } },
     { label: 'Chup raho (dialogues band)', type: 'checkbox', checked: !!readSettings().quiet,
       click: (item) => writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), quiet: item.checked })) },
     { type: 'separator' },
@@ -403,7 +418,7 @@ function loop() {
       const y = cursor.y - grab.dy
       if (dt > 0) pet = { ...pet, vx: pet.vx * 0.6 + ((x - pet.x) / dt) * 0.4, vy: pet.vy * 0.6 + ((y - pet.y) / dt) * 0.4 }
       pet = { ...pet, x, y }
-    } else {
+    } else if (!perched) {
       // Wait for an ongoing pose, sleep or a nearby pointer before roaming.
       const hovering = Math.abs(cursor.x - pet.x - W / 2) < 75 && cursor.y >= pet.y + 50 && cursor.y < pet.y + H
       if (pet.mode === 'idle' && (poseBusy || hovering) && pet.timer < 1) hold(1)
@@ -424,7 +439,7 @@ function loop() {
       placed = { x, y }
       win.setBounds({ x, y, width: W, height: H })
     }
-    const frame: Frame = { mode: pet.mode, facing: pet.facing, dip: Math.round(seat), cursorX: cursor.x - x, cursorY: cursor.y - y, x, y, vx: pet.vx, vy: pet.vy }
+    const frame: Frame = { mode: pet.mode, facing: pet.facing, dip: perched ? perchDip : Math.round(seat), sitting: perched, cursorX: cursor.x - x, cursorY: cursor.y - y, x, y, vx: pet.vx, vy: pet.vy }
     if (pet.mode === 'walk') {
       frame.travel = { distance: Math.abs(pet.x - pet.startX), total: Math.abs(pet.targetX - pet.startX) }
     }
@@ -449,6 +464,7 @@ ipcMain.on('window:click-through', (_e, on: boolean) => win.setIgnoreMouseEvents
 ipcMain.on('drag:start', (_e, hipY: unknown) => {
   const c = screen.getCursorScreenPoint()
   doing = null
+  perched = false
   pet = { ...pet, y: pet.y + seat }
   seat = 0
   const toY = typeof hipY === 'number' && hipY > 0 && hipY < H ? hipY : H / 2
@@ -465,8 +481,18 @@ ipcMain.on('pet:poke', (_e, part: unknown) => {
 })
 ipcMain.on('drag:end', () => {
   if (!grab) return
+  const hipY = grab.toY
   grab = null
-  pet = release(pet)
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  const spot = sitSpot(pet, hipY, H, area(), workArea.y)
+  if (!spot) {
+    pet = release(pet)
+    return
+  }
+  pet = spot
+  perched = true
+  perchDip = H - SIT_DROP - Math.round(hipY)
+  gesture('airSit')
 })
 
 if (!app.requestSingleInstanceLock()) app.quit()
