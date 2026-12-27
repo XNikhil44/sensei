@@ -71,6 +71,9 @@ Iske liye app sirf khuli windows ki jagah aur size padhta hai (andar ka kuch nah
 ## Ready-made animations
 `assets/animations/` mein `.vrma` file daalo (naam gesture wala). Details wahan ke README mein.
 
+## Sleep animation (Mate-Engine se)
+`npm run import-sleep` chalao. Ye [Mate-Engine](https://github.com/shinyflvre/Mate-Engine) (© Shiny) ki sleep animation download karke apne model ke liye badal deta hai. Animation uski hai: sirf non-commercial use, naam ke saath, alag se baantna mana. Isliye file `.gitignore` mein hai.
+
 ## Apna model
 VRoid Studio (free) mein banao, VRM export karo, aur `assets/models/shushi.vrm` naam se rakho
 (ya tray > "Model badlo").

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import type { VRM } from '@pixiv/three-vrm'
+import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm'
 import { createVRMAnimationClip, VRMAnimationLoaderPlugin, type VRMAnimation } from '@pixiv/three-vrm-animation'
 
 interface Track { node: THREE.Object3D; position: boolean; at: THREE.Interpolant }
@@ -19,8 +19,13 @@ export class Clips {
   async load(vrm: VRM, files: Record<string, Uint8Array>) {
     const loader = new GLTFLoader()
     loader.register((p) => new VRMAnimationLoaderPlugin(p))
-    for (const [name, bytes] of Object.entries(files)) {
+    for (const [file, bytes] of Object.entries(files)) {
+      const name = file.replace(/\.json$/, '')
       try {
+        if (name !== file) {
+          this.loadJson(vrm, name, JSON.parse(new TextDecoder().decode(bytes)))
+          continue
+        }
         const gltf = await loader.parseAsync(new Uint8Array(bytes).buffer, '')
         const animation = (gltf.userData.vrmAnimations as VRMAnimation[] | undefined)?.[0]
         if (!animation) throw new Error('isme koi VRM animation nahi hai')
@@ -44,6 +49,21 @@ export class Clips {
         console.warn(`Animation ${name}.vrma load nahi hui:`, err)
       }
     }
+  }
+
+  /** scripts/ ki banayi file: VRM1 normalized haddiyon ke quaternion */
+  private loadJson(vrm: VRM, name: string, data: { seconds: number; times: number[]; tracks: Record<string, number[]> }) {
+    const flip = vrm.meta.metaVersion === '0' ? -1 : 1
+    const tracks: Track[] = []
+    for (const [bone, values] of Object.entries(data.tracks)) {
+      const node = vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName)
+      if (!node) continue
+      const turned = values.map((v, i) => (i % 4 === 0 || i % 4 === 2 ? v * flip : v))
+      const track = new THREE.QuaternionKeyframeTrack(`${node.name}.quaternion`, data.times, turned)
+      this.nodes.add(node)
+      tracks.push({ node, position: false, at: (track as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant() })
+    }
+    this.clips.set(name, { seconds: data.seconds, tracks })
   }
 
   seconds(): Record<string, number> {

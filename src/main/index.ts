@@ -489,8 +489,8 @@ ipcMain.handle('anim:load', () => {
   const dir = join(app.getAppPath(), 'assets', 'animations')
   if (!existsSync(dir)) return {}
   return Object.fromEntries(readdirSync(dir)
-    .filter((file) => file.toLowerCase().endsWith('.vrma'))
-    .map((file) => [file.slice(0, -5), readFileSync(join(dir, file))]))
+    .filter((file) => /\.(vrma|json)$/i.test(file))
+    .map((file) => [file.replace(/\.vrma$/i, ''), readFileSync(join(dir, file))]))
 })
 ipcMain.on('anim:lengths', (_e, lengths: unknown) => {
   if (lengths && typeof lengths === 'object') clipSeconds = lengths as Record<string, number>

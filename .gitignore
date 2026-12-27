@@ -4,3 +4,4 @@ dist/
 *.log
 .env
 assets/animations/*.vrma
+assets/animations/*.json
