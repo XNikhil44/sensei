@@ -356,13 +356,16 @@ export class Avatar {
 
     this.outfit?.(this.time, dt, this.gesture?.name, f.mode === 'drag', walk?.beat, walk?.wrist, Math.max(this.blush, .32 * this.shy + .58 * (walk?.bashful ?? 0)))
     this.vrm.update(dt)
-    if (!pose?.roll) this.tip *= Math.exp(-dt * 8)
+    if (!pose?.roll && !(g?.name === 'sleep' && this.clips.has('sleep'))) this.tip *= Math.exp(-dt * 8)
     if (pose?.drop || f.sitting) {
       const floor = f.dip * (this.height * VIEW_SCALE) / viewH // taskbar ka upari kinara
       // poore transition mein body taskbar par tiki rahe, hawa mein na tairey
       // hawa mein baithi ho to kamar pehle frame se wahin tiki rahe jahan chhoda tha
       const seat = f.sitting ? 1 : pose?.seat && f.dip > 20 ? w : 0
-      this.ground(1, floor, seat, tipping < 0.5 || pose?.rest === undefined)
+      // recorded sone wali animation: bistar par dhad tikti hai, haath-pair par nahi
+      const bed = g?.name === 'sleep' && this.clips.has('sleep')
+      if (bed) this.flatten(w, ease)
+      this.ground(1, floor, seat, tipping < 0.5 || pose?.rest === undefined, bed ? w : 0)
       if (pose?.rest !== undefined) this.level(pose.rest, tipping * ease)
     }
   }
@@ -377,6 +380,19 @@ export class Avatar {
     this.tip = THREE.MathUtils.clamp(this.tip + Math.atan2(gap, Math.abs(front.x - hips.x)) * k, -0.3, 0.45)
   }
 
+  /** dhad ko screen par seedha letao: kamar aur seena ek oonchai par */
+  private flatten(weight: number, k: number) {
+    this.root.updateMatrixWorld(true)
+    const at = (name: VRMHumanBoneName, out: THREE.Vector3) => this.vrm.humanoid.getRawBoneNode(name)!.getWorldPosition(out)
+    const chest = at('neck', this.point)
+    const hips = at('hips', this.neckPoint)
+    const dx = chest.x - hips.x
+    // dhad camera ki taraf ho to screen par seedha karne ko kuch nahi
+    if (Math.abs(dx) < 0.1) return
+    const slope = Math.atan((chest.y - hips.y) / dx)
+    this.tip = THREE.MathUtils.clamp(this.tip - slope * weight * k, -0.7, 0.7)
+  }
+
   /** head bone khopdi ke neeche hota hai; ye uska beech deta hai */
   private skull(out: THREE.Vector3) {
     const head = this.vrm.humanoid.getRawBoneNode('head')!.getWorldPosition(out)
@@ -388,7 +404,7 @@ export class Avatar {
    * Body ko taskbar ke kinare (floor) par tikao, kisi bhi model mein.
    * seat 0 = sabse neecha hissa tike; 1 = sirf kamar (aur kohni), pair neeche latkein.
    */
-  private ground(k: number, floor: number, seat: number, arms: boolean) {
+  private ground(k: number, floor: number, seat: number, arms: boolean, bed = 0) {
     this.root.updateMatrixWorld(true)
     const radius: [VRMHumanBoneName, number][] = [
       ['head', floor > 0 ? 0.11 : 0.19], ['chest', 0.12], ['hips', 0.11],
@@ -398,6 +414,7 @@ export class Avatar {
     ]
     let low = Infinity
     let seatLow = Infinity
+    let torso = Infinity
     for (const [name, r] of radius) {
       const node = this.vrm.humanoid.getRawBoneNode(name)
       // lete hue baahein taskbar ke aage ja sakti hain; dhad neeche tikni chahiye
@@ -405,9 +422,11 @@ export class Avatar {
       if (name === 'head') this.skull(this.point)
       else node.getWorldPosition(this.point)
       low = Math.min(low, this.point.y - r)
+      if (name === 'hips' || name === 'chest' || name === 'head') torso = Math.min(torso, this.point.y - r)
       if (name === 'hips') seatLow = this.point.y - 0.1
     }
-    this.lift -= (THREE.MathUtils.lerp(low, seatLow, seat) - floor) * k
+    low = THREE.MathUtils.lerp(THREE.MathUtils.lerp(low, seatLow, seat), torso, bed)
+    this.lift -= (low - floor) * k
     this.root.position.y = this.lift
   }
 }
