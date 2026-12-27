@@ -25,6 +25,7 @@
   "dependencies": {
     "@pixiv/three-vrm": "^3.7.0",
     "@pixiv/three-vrm-animation": "^3.7.0",
+    "koffi": "^3.5.1",
     "three": "^0.188.0"
   }
 }

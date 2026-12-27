@@ -3,9 +3,11 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createPet, release, SIT_DROP, sitSpot, step, stroll, walkCommand, type Area, type Pet } from '../shared/pet'
+import { createPet, release, SIT_DROP, sitOn, step, stroll, walkCommand, type Area, type Pet } from '../shared/pet'
 import type { Frame, Result } from '../shared/ipc'
 import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '../shared/companion'
+import { findLedge, followLedge, type Win } from '../shared/ledge'
+import { windowLister } from './windows'
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
 import { gestureFor, GESTURES, gestureSeconds, parseGesture, type GestureName } from '../shared/gestures'
 import { pickIdle } from '../shared/gestures'
@@ -87,6 +89,38 @@ let pendingGesture: GestureName | null = null
 let perched = false
 /** window ke neeche se baithne wali line tak (pixel) */
 let perchDip = 0
+/** kis window par baithi hai; null = taskbar */
+let perchOn: { id: number; offset: number; hipY: number } | null = null
+let sinceLook = 0
+
+let lister: (() => Win[]) | null | undefined
+/** khuli windows, screen ke logical pixel mein; Windows ke alawa khali */
+function openWindows(): Win[] {
+  if (lister === undefined) {
+    try {
+      lister = process.platform === 'win32' ? windowLister(process.pid) : null
+    } catch (err) {
+      console.warn('Windows ki list nahi mil paayi, sirf taskbar par baithegi:', err)
+      lister = null
+    }
+  }
+  return (lister?.() ?? []).map((w) => {
+    const r = screen.screenToDipRect(null, { x: w.left, y: w.top, width: w.right - w.left, height: w.bottom - w.top })
+    return { ...w, left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height }
+  })
+}
+
+/** sar screen ke bahar na jaaye, isliye itni neeche wale kinare hi */
+const highestLedge = (x: number, y: number) => screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea.y + 170
+
+/** window hile to saath chale; band, chhoti ya dhak jaaye to utar aaye */
+function ride(dt: number) {
+  if (!perched || !perchOn || (sinceLook += dt) < 0.05) return
+  sinceLook = 0
+  const at = followLedge(openWindows(), perchOn.id, perchOn.offset, highestLedge(pet.x + W / 2, pet.y + perchOn.hipY))
+  if (at) pet = sitOn(pet, at.x, at.top, perchOn.hipY, W)
+  else getDown()
+}
 
 function getDown() {
   if (!perched) return false
@@ -432,6 +466,7 @@ function loop() {
         }
       }
     }
+    ride(dt)
     life(dt, cursor)
     const x = Math.round(pet.x)
     const y = Math.round(pet.y + seat)
@@ -483,13 +518,20 @@ ipcMain.on('drag:end', () => {
   if (!grab) return
   const hipY = grab.toY
   grab = null
-  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-  const spot = sitSpot(pet, hipY, H, area(), workArea.y)
-  if (!spot) {
+  // sirf window ke upari kinare ya taskbar par; baaki jagah se neeche girti hai
+  const x = pet.x + W / 2
+  const y = pet.y + hipY + SIT_DROP
+  const floor = area().floorY + H
+  const thrown = Math.hypot(pet.vx, pet.vy) > 900
+  const windows = thrown ? [] : openWindows()
+  const ledge = thrown ? null : findLedge(windows, x, y, floor, highestLedge(x, y))
+  if (!ledge) {
     pet = release(pet)
     return
   }
-  pet = spot
+  pet = sitOn(pet, x, ledge.top, hipY, W)
+  const on = windows.find((w) => w.id === ledge.id)
+  perchOn = on ? { id: on.id, offset: x - on.left, hipY } : null
   perched = true
   perchDip = H - SIT_DROP - Math.round(hipY)
   gesture('airSit')

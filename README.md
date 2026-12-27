@@ -63,8 +63,10 @@ Tray > Awaaz. Default Gemini TTS ki `Leda` voice (anime style). API key na ho ya
 Windows ki awaaz. Gemini awaaz ke liye Shushi ka har jawab (saved memory wale bhi) Google ko jaata hai.
 `settings.json` mein `voiceStyle` se bolne ka andaaz badal sakte ho.
 
-## Kahin bhi baithao
-Use pakad kar utha lo aur dheere se screen par kahin bhi chhod do, wahin baith jaayegi. Zor se phenko ya taskbar ke paas chhodo to neeche aa jaayegi. Chat mein `utho` likhne par bhi utar aati hai.
+## Baithana
+Use pakad kar uthao aur kamar ko kisi app window ke upari kinare ya taskbar ke paas laakar chhodo, wahan baith jaayegi. Baaki jagah chhodne par neeche aa jaati hai. Window hilao to saath chalti hai; window band, minimize, maximize ya dhak jaaye to utar aati hai. Chat mein `utho` likhne par bhi utarti hai.
+
+Iske liye app sirf khuli windows ki jagah aur size padhta hai (andar ka kuch nahi). Tareeke ka idea [Mate-Engine](https://github.com/shinyflvre/Mate-Engine) se liya hai; code apna hai.
 
 ## Ready-made animations
 `assets/animations/` mein `.vrma` file daalo (naam gesture wala). Details wahan ke README mein.
