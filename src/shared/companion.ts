@@ -5,6 +5,8 @@ export interface Memory {
   facts: string[]
   goals: Goal[]
   focus: { endsAt: number; minutes: number } | null
+  /** pichhle focus ki mood report (sirf percentage) */
+  report?: string
 }
 
 export const emptyMemory = (): Memory => ({ facts: [], goals: [], focus: null })
@@ -87,7 +89,7 @@ export function apply(mem: Memory, cmd: Command, now: number): { memory: Memory;
     case 'recall':
       return same(mem.facts.length ? mem.facts.map((f) => `- ${f}`).join('\n') : 'Abhi kuch yaad nahi rakha.')
     case 'forget':
-      return { memory: { ...mem, facts: [] }, reply: 'Saari yaad rakhi baatein mita di.' }
+      return { memory: { ...mem, facts: [], report: undefined }, reply: 'Saari yaad rakhi baatein mita di.' }
   }
 }
 

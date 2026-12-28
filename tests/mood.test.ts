@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cameraCommand, describeMood, emptyMood, observe, type Mood, type Reading } from '../src/shared/mood'
+import { cameraCommand, describeMood, emptyMood, emptyTally, focusReport, observe, record, type Mood, type Reading } from '../src/shared/mood'
 
 function feed(mood: Mood, reading: Reading, times: number, now: number) {
   const events: string[] = []
@@ -47,5 +47,35 @@ describe('mood', () => {
       expect(cameraCommand(q)).toBe('ask')
     }
     expect(cameraCommand('camera kaise kaam karta hai')).toBeNull()
+  })
+})
+
+describe('focus report', () => {
+  const run = (readings: [Reading, number][]) => {
+    let tally = emptyTally()
+    let now = 0
+    for (const [reading, seconds] of readings) {
+      for (let i = 0; i < seconds * 2; i++) tally = record(tally, reading, (now += 500))
+    }
+    return focusReport(tally)
+  }
+
+  it('percentage banata hai jinka jod 100 hai', () => {
+    const report = run([['neutral', 42], ['happy', 12], ['noface', 6]])!
+    expect(report).toContain('1 minute')
+    expect([...report.matchAll(/(\d+)%/g)].reduce((sum, m) => sum + Number(m[1]), 0)).toBe(100)
+    expect(report.indexOf('Normal')).toBeLessThan(report.indexOf('Khush'))
+  })
+
+  it('bahut kam dekha ho to report nahi, aur camera band ka waqt nahi ginta', () => {
+    expect(run([['neutral', 5]])).toBeNull()
+    let tally = record(emptyTally(), 'happy', 0)
+    tally = record(tally, 'happy', 600_000)
+    expect(tally.ms.happy).toBe(1000)
+  })
+
+  it('command', () => {
+    expect(cameraCommand('focus report dikhao')).toBe('report')
+    expect(cameraCommand('mood report')).toBe('report')
   })
 })

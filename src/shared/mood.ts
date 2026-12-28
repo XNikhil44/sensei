@@ -56,8 +56,43 @@ export function describeMood(mood: Mood): string {
   return likely ? `Haan, chehra dikh raha hai. Mujhe aap ${NAMES[likely]} lag rahe ho.` : 'Camera se abhi tasveer nahi aayi, ek second.'
 }
 
-export function cameraCommand(text: string): 'on' | 'off' | 'ask' | null {
+/** focus ke dauran har mood kitni der dikha (sirf ginti, koi tasveer nahi) */
+export interface Tally {
+  ms: Partial<Record<Reading, number>>
+  last: number | null
+}
+
+export const emptyTally = (): Tally => ({ ms: {}, last: null })
+
+export function record(tally: Tally, reading: Reading, now: number): Tally {
+  // camera beech mein band raha ho to wo waqt nahi ginte
+  const passed = tally.last === null ? 0 : Math.min(now - tally.last, 1000)
+  return { ms: { ...tally.ms, [reading]: (tally.ms[reading] ?? 0) + passed }, last: now }
+}
+
+const LABELS: Record<Reading, string> = {
+  neutral: 'Normal', happy: 'Khush', sad: 'Udaas', angry: 'Gussa', surprised: 'Hairaan',
+  fearful: 'Ghabraaya', disgust: 'Chidha hua', noface: 'Saamne nahi'
+}
+
+/** 10 second se kam dekha ho to report ka matlab nahi */
+export function focusReport(tally: Tally): string | null {
+  const entries = Object.entries(tally.ms) as [Reading, number][]
+  const total = entries.reduce((sum, [, ms]) => sum + ms, 0)
+  if (total < 10_000) return null
+  // bache hue percent sabse bade remainder walon ko, taaki jod 100 rahe
+  const parts = entries.map(([reading, ms]) => ({ reading, percent: Math.floor((ms * 100) / total), rest: (ms * 100) % total }))
+  const spare = 100 - parts.reduce((sum, p) => sum + p.percent, 0)
+  ;[...parts].sort((a, b) => b.rest - a.rest).slice(0, spare).forEach((p) => p.percent++)
+  const list = parts.filter((p) => p.percent > 0).sort((a, b) => b.percent - a.percent)
+    .map((p) => `${LABELS[p.reading]} ${p.percent}%`).join(', ')
+  const watched = total < 59_000 ? `${Math.round(total / 1000)} second` : `${Math.round(total / 60_000)} minute`
+  return `Focus mood report (camera ne ${watched} dekha): ${list}`
+}
+
+export function cameraCommand(text: string): 'on' | 'off' | 'ask' | 'report' | null {
   const s = text.trim().replace(/^shushi[, ]+/i, '').replace(/[.!?।]+$/, '')
+  if (/^(?:(?:mera )?(?:focus|mood) report(?: dikhao| batao| do)?)$/i.test(s)) return 'report'
   if (/^(?:camera|mood detection) (?:on|chalu|start|kholo|khol do)(?: karo| kar do)?$/i.test(s)) return 'on'
   if (/^(?:open|start|turn on) (?:the |my )?camera$/i.test(s)) return 'on'
   // sawaal se camera khud chalu nahi hota, sirf haal batati hai

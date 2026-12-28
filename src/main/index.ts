@@ -9,7 +9,7 @@ import { apply, context, emptyMemory, parseCommand, tick, type Memory } from '..
 import { findLedge, followLedge, type Win } from '../shared/ledge'
 import { windowLister } from './windows'
 import { watchFace, type Watcher } from './emotion'
-import { cameraCommand, describeMood, emptyMood, MOOD_LINES, observe, type MoodEvent, type Reading } from '../shared/mood'
+import { cameraCommand, describeMood, emptyMood, emptyTally, focusReport, record, MOOD_LINES, observe, type MoodEvent, type Reading } from '../shared/mood'
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
 import { gestureFor, GESTURES, gestureSeconds, parseGesture, type GestureName } from '../shared/gestures'
 import { pickIdle } from '../shared/gestures'
@@ -185,10 +185,12 @@ function life(dt: number, cursor: { x: number; y: number }) {
 }
 
 let speakTurn = 0
-async function say(text: string, opts: { cache?: boolean; gesture?: GestureName | null } = {}) {
+async function say(text: string, opts: { cache?: boolean; gesture?: GestureName | null; aloud?: string } = {}) {
   const turn = ++speakTurn
   const mood = opts.gesture !== undefined ? opts.gesture : gestureFor(text)
   win.webContents.send('pet:bubble', text)
+  // bubble mein poora, awaaz mein `aloud` (mood ke numbers Google ko na jaayein)
+  text = opts.aloud ?? text
   const { voice = DEFAULT_VOICE, voiceStyle = DEFAULT_STYLE } = readSettings()
   const key = loadKey()
   const stale = () => turn !== speakTurn || win.isDestroyed()
@@ -260,6 +262,15 @@ function chatter() {
 let watcher: Watcher | null = null
 let mood = emptyMood()
 let cameraReady = false
+let tally = emptyTally()
+
+/** focus khatam: report banao, save karo aur ginti saaf */
+function takeReport(): string | null {
+  const report = focusReport(tally)
+  tally = emptyTally()
+  if (report) saveMemory({ ...memory, report })
+  return report
+}
 
 const MOOD_GESTURES: Record<MoodEvent, GestureName> = {
   happy: 'giggle', sad: 'heart', angry: 'think', surprised: 'lookAround', fearful: 'heart', back: 'wave'
@@ -268,6 +279,7 @@ const MOOD_GESTURES: Record<MoodEvent, GestureName> = {
 function seen(reading: Reading) {
   const next = observe(mood, reading, Date.now())
   mood = next.mood
+  if (memory.focus) tally = record(tally, reading, Date.now())
   // focus ke waqt chup
   if (!next.event || memory.focus || readSettings().quiet || chatWin?.isFocused() || pet.mode !== 'idle') return
   const lines = MOOD_LINES[next.event]
@@ -321,7 +333,8 @@ function checkTimer() {
   const done = tick(memory, Date.now())
   if (!done) return
   saveMemory(done.memory)
-  void say(done.message)
+  const report = takeReport()
+  void say(report ? `${done.message}\n${report}` : done.message, { aloud: done.message })
   if (Notification.isSupported()) new Notification({ title: 'Shushi', body: done.message }).show()
 }
 
@@ -375,6 +388,12 @@ ipcMain.handle('key:save', (_e, key: unknown): Result => {
 ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
   if (typeof message !== 'string' || !message.trim()) return { ok: false, error: 'Message khali hai' }
   const camera = cameraCommand(message)
+  if (camera === 'report') {
+    const text = (memory.focus ? focusReport(tally) : memory.report)
+      ?? 'Abhi koi report nahi hai. "camera on" karke focus shuru karo, jaise "25 minute focus".'
+    void say(text, { aloud: 'Ye rahi aapki report.' })
+    return { ok: true, text }
+  }
   if (camera) {
     const text = camera === 'ask'
       ? (!watcher ? 'Camera band hai. "camera on" likho to dekh kar bataungi.'
@@ -387,8 +406,15 @@ ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
   if (command) {
     const done = apply(memory, command, Date.now())
     saveMemory(done.memory)
-    void say(done.reply)
-    return { ok: true, text: done.reply }
+    let report: string | null = null
+    if (command.type === 'focus') {
+      tally = emptyTally()
+      if (!watcher) done.reply += ' Mood report chahiye to "camera on" likho.'
+    }
+    if (command.type === 'stopFocus') report = takeReport()
+    const text = report ? `${done.reply}\n${report}` : done.reply
+    void say(text, { aloud: done.reply })
+    return { ok: true, text }
   }
   const motion = walkCommand(message)
   if ((motion || parseGesture(message)) && getDown()) return { ok: true, text: 'Ek second, neeche aati hoon!' }
