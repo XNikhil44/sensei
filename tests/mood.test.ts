@@ -31,6 +31,11 @@ describe('mood', () => {
     expect(feed(away.mood, 'neutral', 1, 5_000).events).toEqual([])
   })
 
+  it('pehli reading se hi bata deti hai ki chehra dikh raha hai', () => {
+    expect(describeMood(feed(emptyMood(), 'happy', 1, 0).mood)).toContain('khush')
+    expect(describeMood(emptyMood())).toContain('nahi aayi')
+  })
+
   it('commands', () => {
     expect(cameraCommand('camera on karo')).toBe('on')
     expect(cameraCommand('camera band')).toBe('off')

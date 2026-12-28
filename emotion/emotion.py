@@ -91,6 +91,10 @@ def open_camera(index):
 
 
 def report(result):
+    # terminal mein haath se chalaya ho to padhne layak likho
+    if sys.stdout.isatty():
+        print("Chehra nahi dikh raha" if result is None else f"Chehra dikha: {result[0]} ({result[1]:.0%})", flush=True)
+        return
     if result is None:
         emit(type="noface")
     else:
@@ -119,18 +123,12 @@ def main():
     if camera is None:
         emit(type="error", message=problem)
         return 1
-    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     emit(type="ready")
     failures = 0
     last = 0.0
     try:
         while not stop.is_set():
-            # grab se purane frame hat-te hain; decode sirf jab padhna ho
-            due = time.monotonic() - last >= 0.35
-            ok = camera.grab()
-            if ok and due:
-                ok, frame = camera.retrieve()
+            ok, frame = camera.read()  # lagataar padho, warna purane frame milte hain
             if not ok:
                 failures += 1
                 if failures > 50:
@@ -139,8 +137,11 @@ def main():
                 time.sleep(0.1)
                 continue
             failures = 0
-            if due:
+            if time.monotonic() - last >= 0.35:
                 last = time.monotonic()
+                # badi tasveer ko yahin chhota karo; camera ki setting ko mat chhedo
+                if frame.shape[1] > 640:
+                    frame = cv2.resize(frame, None, fx=640 / frame.shape[1], fy=640 / frame.shape[1])
                 report(recognizer.read(frame))
             time.sleep(0.03)
     finally:

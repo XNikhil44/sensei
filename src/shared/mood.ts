@@ -49,7 +49,11 @@ const NAMES: Record<Emotion, string> = {
 
 export function describeMood(mood: Mood): string {
   if (mood.awaySince !== null) return 'Mujhe abhi aapka chehra dikh nahi raha.'
-  return mood.current ? `Mujhe aap ${NAMES[mood.current]} lag rahe ho.` : 'Abhi dekh rahi hoon, ek second.'
+  // pakka mood na bana ho to haal ki readings mein jo sabse zyada dikha
+  const faces = mood.recent.filter((r): r is Emotion => r !== 'noface')
+  const count = (e: Emotion) => faces.filter((f) => f === e).length
+  const likely = mood.current ?? [...faces].sort((a, b) => count(b) - count(a))[0]
+  return likely ? `Haan, chehra dikh raha hai. Mujhe aap ${NAMES[likely]} lag rahe ho.` : 'Camera se abhi tasveer nahi aayi, ek second.'
 }
 
 export function cameraCommand(text: string): 'on' | 'off' | 'ask' | null {
