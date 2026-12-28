@@ -10,6 +10,7 @@ import { findLedge, followLedge, type Win } from '../shared/ledge'
 import { windowLister } from './windows'
 import { watchFace, type Watcher } from './emotion'
 import { cameraCommand, describeMood, emptyMood, emptyTally, focusReport, record, MOOD_LINES, observe, type MoodEvent, type Reading } from '../shared/mood'
+import { emptyTracker, mirrorCommand, mirrorFace, SIGN_LINES, toMirror, track, type Body } from '../shared/mirror'
 import { OPEN_LIST, parseAction, type Target } from '../shared/actions'
 import { gestureFor, GESTURES, gestureSeconds, parseGesture, type GestureName } from '../shared/gestures'
 import { pickIdle } from '../shared/gestures'
@@ -276,12 +277,52 @@ const MOOD_GESTURES: Record<MoodEvent, GestureName> = {
   happy: 'giggle', sad: 'heart', angry: 'think', surprised: 'lookAround', fearful: 'heart', back: 'wave'
 }
 
+// --- Mirror: user ke haath aur chehra copy karna ---
+let mirroring = false
+let tracker = emptyTracker()
+let copiedFace: ReturnType<typeof mirrorFace> = null
+let loveUntil = 0
+
+function copyBody(body: Body) {
+  if (!mirroring || !win) return
+  const now = Date.now()
+  const next = track(tracker, body, now)
+  tracker = next.tracker
+  // copy karte waqt na ghoomne jaaye, na so jaaye
+  still = 0
+  nextIdle = Math.max(nextIdle, 8)
+  if (!perched && pet.mode === 'walk') hold(2)
+  if (pet.mode === 'idle' && doing && (doing.auto || doing.name === 'sleep') && doing.name !== 'airSit') gesture('wave')
+  if (next.sign) {
+    if (next.sign === 'heart' || next.sign === 'fingerHeart') loveUntil = now + 2500
+    if (!memory.focus && !readSettings().quiet) {
+      const lines = SIGN_LINES[next.sign]
+      void say(lines[Math.floor(Math.random() * lines.length)], { cache: true })
+    }
+    // do haathon ka dil: wo bhi sar par bada dil banati hai
+    if (next.sign === 'heart') gesture('heart')
+  }
+  win.webContents.send('pet:mirror', { ...toMirror(body), face: copiedFace, love: now < loveUntil })
+}
+
+function setMirror(on: boolean): string {
+  if (on && !watcher) setCamera(true)
+  mirroring = on
+  tracker = emptyTracker()
+  copiedFace = null
+  watcher?.mirror(on)
+  if (!on) win?.webContents.send('pet:mirror', null)
+  createMenu()
+  return on ? 'Mirror mode chalu! Haath hilao, ungliyon se dil banao. Kandhe tak camera mein dikho.' : 'Mirror mode band.'
+}
+
 function seen(reading: Reading) {
+  if (mirroring) copiedFace = mirrorFace(reading)
   const next = observe(mood, reading, Date.now())
   mood = next.mood
   if (memory.focus) tally = record(tally, reading, Date.now())
   // focus ke waqt chup
-  if (!next.event || memory.focus || readSettings().quiet || chatWin?.isFocused() || pet.mode !== 'idle') return
+  if (!next.event || mirroring || memory.focus || readSettings().quiet || chatWin?.isFocused() || pet.mode !== 'idle') return
   const lines = MOOD_LINES[next.event]
   void say(lines[Math.floor(Math.random() * lines.length)], { cache: true, gesture: MOOD_GESTURES[next.event] })
 }
@@ -296,13 +337,15 @@ function setCamera(on: boolean): string {
     mood = emptyMood()
     watcher = watchFace(join(app.getAppPath(), 'emotion', 'emotion.py'), seen, (error) => {
       watcher = null
+      if (mirroring) setMirror(false)
       createMenu()
       void say(error)
     }, () => {
       cameraReady = true
       void say('Camera khul gaya, ab main tumhe dekh sakti hoon.')
-    })
+    }, copyBody)
   } else {
+    if (mirroring) setMirror(false)
     watcher?.stop()
     watcher = null
   }
@@ -387,6 +430,12 @@ ipcMain.handle('key:save', (_e, key: unknown): Result => {
 })
 ipcMain.handle('chat:send', async (_e, message: unknown): Promise<Result> => {
   if (typeof message !== 'string' || !message.trim()) return { ok: false, error: 'Message khali hai' }
+  const copy = mirrorCommand(message)
+  if (copy) {
+    const text = setMirror(copy === 'on')
+    void say(text)
+    return { ok: true, text }
+  }
   const camera = cameraCommand(message)
   if (camera === 'report') {
     const text = (memory.focus ? focusReport(tally) : memory.report)
@@ -507,6 +556,8 @@ function createMenu() {
         void say('Hello! Meri ye awaaz kaisi lagi?')
       }
     })) },
+    { label: 'Mirror mode (meri copy karo)', type: 'checkbox', checked: mirroring,
+      click: () => void say(setMirror(!mirroring)) },
     { label: 'Camera se mood pehchano', type: 'checkbox', checked: !!watcher,
       click: (item) => { void say(setCamera(item.checked)) } },
     { label: 'Dance', click: () => { getDown(); gesture('dance') } },

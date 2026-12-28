@@ -63,6 +63,17 @@ During a focus session Shushi counts the moods she sees, and reports percentages
 
 The models are pretrained, from [OpenCV Zoo](https://github.com/opencv/opencv_zoo): YuNet face detector (MIT) and MobileFaceNet expression model (Apache 2.0).
 
+## Mirror mode (she copies you)
+Type `mirror mode` (or `meri copy karo`, or tray > `Mirror mode`). It turns the camera on. Sit so your face and hands are both in frame.
+
+- Raise or wave your hand: she copies it with the matching hand, like a mirror, finger by finger
+- Tilt your head or lean: she does too; smile, frown or look surprised and her face follows
+- Make a heart with both hands, a finger heart, a thumbs up, a peace sign or wave: she reacts
+
+`mirror off` stops copying (`camera off` stops the camera). Hand points are computed on your PC and are not saved or sent. Hand tracking uses more CPU while the mode is on. It works from 2D points, so hands pointing towards the camera or touching each other can be read wrong.
+
+Hand models and wrapper code (`emotion/zoo/`) are from [OpenCV Zoo](https://github.com/opencv/opencv_zoo): MediaPipe palm detection and hand pose (Apache 2.0).
+
 ## Sitting on windows
 Pick her up and drop her waist near the top edge of an app window or the taskbar. Anywhere else, she falls. If the window is closed, minimised, maximised or covered, she gets down. The app reads only window positions and sizes, never their contents. The idea comes from [Mate-Engine](https://github.com/shinyflvre/Mate-Engine); the code is our own.
 

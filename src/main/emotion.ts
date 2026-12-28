@@ -2,8 +2,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import type { Emotion, Reading } from '../shared/mood'
+import type { Body } from '../shared/mirror'
 
-export interface Watcher { stop(): void }
+export interface Watcher { stop(): void; mirror(on: boolean): void }
 
 /** Windows par `py`, baaki jagah `python3`; SENSEI_PYTHON se badal sakte ho */
 function pythons(): [string, string[]][] {
@@ -14,11 +15,13 @@ function pythons(): [string, string[]][] {
 
 export function watchFace(
   script: string, onReading: (r: Reading) => void, onStop: (error: string) => void,
-  onReady: () => void = () => {}, patience = 60_000
+  onReady: () => void = () => {}, onBody: (b: Body) => void = () => {}, patience = 60_000
 ): Watcher {
   let child: ChildProcess | null = null
   let stopped = false
   let failed = ''
+  let mirroring = false
+  const tell = () => { if (child?.stdin?.writable) child.stdin.write(`mirror ${mirroring ? 'on' : 'off'}\n`) }
   // camera na khule to hamesha "chalu" na dikhe
   const deadline = setTimeout(() => {
     if (stopped) return
@@ -31,6 +34,8 @@ export function watchFace(
     const [[exe, args], ...rest] = options
     let heard = false
     child = spawn(exe, [...args, script], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true })
+    child.stdin!.on('error', () => {}) // Python band ho chuka ho to chup
+    if (mirroring) tell()
     const done = (error: string) => {
       if (stopped) return
       // ye Python nahi mila (ya Windows ka khali shortcut tha) to agla try karo
@@ -45,12 +50,13 @@ export function watchFace(
     child.once('close', () => end(failed || (heard ? 'Camera wala process band ho gaya.' : 'Python nahi chala. Python install hai?')))
     createInterface({ input: child.stdout! }).on('line', (line) => {
       try {
-        const data = JSON.parse(line) as { type: string; emotion?: Emotion; message?: string }
+        const data = JSON.parse(line) as { type: string; emotion?: Emotion; message?: string } & Partial<Body>
         heard = true
         if (stopped) return
         if (data.type === 'ready') { clearTimeout(deadline); onReady() }
         else if (data.type === 'face' && data.emotion) onReading(data.emotion)
         else if (data.type === 'noface') onReading('noface')
+        else if (data.type === 'body' && data.hands) onBody({ hands: data.hands, face: data.face ?? null })
         else if (data.type === 'error') failed = data.message ?? 'Camera mein gadbad hui'
       } catch { /* JSON nahi to chhodo */ }
     })
@@ -58,6 +64,10 @@ export function watchFace(
   start(pythons())
 
   return {
+    mirror(on: boolean) {
+      mirroring = on
+      tell()
+    },
     stop() {
       stopped = true
       clearTimeout(deadline)

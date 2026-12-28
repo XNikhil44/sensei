@@ -34,6 +34,11 @@ window.sensei.onSay((say) => {
   speech.push(say.pcm)
 })
 window.sensei.onGesture((name) => avatar.play(name))
+let mirrorAt = 0
+window.sensei.onMirror((m) => {
+  avatar.mirror = m
+  mirrorAt = performance.now()
+})
 addEventListener('dblclick', () => window.sensei.openChat())
 
 /** pair window ke bottom par, sir ke upar thodi jagah */
@@ -134,6 +139,8 @@ async function start() {
     const resting = frame.mode === 'idle' && avatar.calm && avatar.mouth === null && !press
     if (dt < (resting ? 1 / 36 : 1 / 75)) return
     avatar.mouth = speech.mouth(now / 1000)
+    // camera ruk jaaye to aakhri pose par atki na rahe
+    if (avatar.mirror && now - mirrorAt > 1500) avatar.mirror = null
     last = now
     const step = Math.min(dt, 0.05)
     avatar.update(step, frame, innerWidth, innerHeight)

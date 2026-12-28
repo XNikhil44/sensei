@@ -7,6 +7,7 @@ import { swing, type Swing } from '../shared/physics'
 import { stride, VIEW_SCALE, WALK_YAW, type Leg } from '../shared/stride'
 import { styleShushi } from './shushi'
 import { Clips } from './clips'
+import { armPose, palmTwist, type Curl, type MirrorFrame } from '../shared/mirror'
 
 const IDENTITY = new THREE.Quaternion()
 const X_AXIS = new THREE.Vector3(1, 0, 0)
@@ -34,6 +35,8 @@ export class Avatar {
   height = 1.6
   /** 0..1, awaaz ki loudness; null = chup */
   mouth: number | null = null
+  /** camera se copy ki ja rahi pose */
+  mirror: MirrorFrame | null = null
   private vrm!: VRM
   private outfit: ReturnType<typeof styleShushi>
   /** sample outfit gaalon ko khud rangta hai */
@@ -85,6 +88,7 @@ export class Avatar {
   /** khadi, baithi ya soti hui: dheemi saans ke liye 30 fps kaafi hai */
   get calm() {
     const g = this.gesture
+    if (this.mirror) return false
     return !g || ((g.name === 'sleep' || g.name === 'airSit') && g.t > 2)
   }
 
@@ -206,11 +210,12 @@ export class Avatar {
   }
 
   /** ungliyan: mutthi, V sign ya dheeli */
-  private fingers(side: 'left' | 'right', shape: Hand | undefined, ease: number, walking: number) {
+  private fingers(side: 'left' | 'right', shape: Hand | undefined, ease: number, walking: number, copy?: Curl) {
     const dir = (side === 'left' ? -1 : 1) * this.sign
     FINGERS.forEach((finger, i) => {
       const open = shape === 'peace' && (finger === 'Index' || finger === 'Middle')
-      const target = !shape ? .18 + walking * (.32 + i * .066) : open ? 0 : finger === 'Thumb' ? 0.6 : 1.45
+      // camera wali ungli ho to wahi, warna gesture ki
+      const target = copy ? copy[i] * (finger === 'Thumb' ? 0.8 : 1.45) : !shape ? .18 + walking * (.32 + i * .066) : open ? 0 : finger === 'Thumb' ? 0.6 : 1.45
       const now = (this.curl[side][i] += (target - this.curl[side][i]) * ease)
       const joints = finger === 'Thumb' ? ['Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal']
       for (const joint of joints) {
@@ -270,13 +275,29 @@ export class Avatar {
     const gazeHeight = walk ? -.52 * this.shy + .65 * walk.eyes - .27 * walk.bashful : Math.tanh(ny * 1.6)
     this.gaze.y += (gazeHeight - this.gaze.y) * follow
     const base = this.base(f, walk)
+    // khadi ya baithi ho tabhi copy karti hai; chalte, latakte ya apne gesture mein nahi
+    const copy = f.mode === 'idle' && (!g || g.name === 'airSit') ? this.mirror : null
+    if (copy) {
+      for (const side of ['left', 'right'] as const) {
+        const arm = copy[side]
+        if (!arm) continue
+        const [upper, lower] = armPose(arm, side)
+        base[`${side}UpperArm`] = upper
+        base[`${side}LowerArm`] = lower
+        base[`${side}Hand`] = [palmTwist(arm), 0, 0]
+      }
+      base.head = [base.head[0], base.head[1], base.head[2] + copy.tilt]
+      base.spine = [base.spine[0], base.spine[1], base.spine[2] + copy.lean]
+    }
+    // airSit ki apni baahein copy ko na dabaayein
+    const posed = (name: Bone) => (copy && /Arm|Hand|head|spine/.test(name) ? undefined : pose?.bones[name])
     const kneel = pose?.roll ? Math.sin(Math.PI * w) : 0
     const tipping = pose?.roll ? THREE.MathUtils.smoothstep(w, 0.35, 1) : 0
     const ease = 1 - Math.exp(-dt * 10) // har bone narmi se target tak
 
     for (const name of Object.keys(base) as Bone[]) {
       const from = base[name]
-      const to = pose?.bones[name] ?? from
+      const to = posed(name) ?? from
       let goal = from[0] + (to[0] - from[0]) * w
       if (kneel && name.endsWith('UpperLeg')) goal += (-1.1 - goal) * kneel
       if (kneel && name.endsWith('LowerLeg')) goal += (2.1 - goal) * kneel
@@ -312,11 +333,11 @@ export class Avatar {
           .invert().multiply(this.toeRotation)
         this.remember(`${side}Foot`, foot)
       }
-      this.fingers(side, pose?.[side], ease, this.shy)
+      this.fingers(side, pose?.[side], ease, this.shy, copy?.[side]?.curl)
     }
 
     this.idleBlend += ((f.mode === 'idle' && !g ? 1 : 0) - this.idleBlend) * (1 - Math.exp(-dt * 5))
-    if (!walk) this.clips.apply('idle', this.time, this.idleBlend)
+    if (!walk && !copy) this.clips.apply('idle', this.time, this.idleBlend)
     if (g) this.clips.apply(g.name, g.t, w)
 
     // chalte waqt us taraf mudo
@@ -335,8 +356,8 @@ export class Avatar {
     this.inner.position.x = this.lateral
     this.roll += ((pose?.roll ?? 0) * tipping - this.roll) * (1 - Math.exp(-dt * 6))
     this.pivot.rotation.set(0, this.lieTurn, this.pendulum.angle + this.roll + this.tip, 'ZYX')
-    this.fx = pose?.fx && w > 0.5 ? pose.fx : null
-    this.blush += ((pose?.blush ?? 0) * w - this.blush) * ease
+    this.fx = copy?.love ? 'hearts' : pose?.fx && w > 0.5 ? pose.fx : null
+    this.blush += (Math.max((pose?.blush ?? 0) * w, copy?.love ? 0.8 : 0) - this.blush) * ease
 
     // During a walk look along the route, not at the camera over one shoulder.
     this.look.position.set(1.5 * Math.sin(this.yaw) + this.gaze.x * Math.cos(this.yaw),
@@ -350,6 +371,7 @@ export class Avatar {
     const smile = walk ? this.shy * .08 + walk.glance * .08 + walk.bashful * .24 : !g && f.mode === 'idle' && this.mouth === null ? this.attention * .16 : 0
     const face: Record<Face, number> = { happy: smile, relaxed: 0, sad: 0, surprised: 0, angry: 0, blinkLeft: 0, blink }
     for (const [k, v] of Object.entries(pose?.face ?? {}) as [Face, number][]) face[k] = Math.max(face[k], v * w)
+    if (copy?.face) face[copy.face] = 1
     if (f.mode === 'drag') {
       // pehle chaunkti hai, phir pyaara sa gussa
       if (this.held < 0.5) face.surprised = 1

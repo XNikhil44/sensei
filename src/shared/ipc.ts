@@ -1,6 +1,7 @@
 import type { Travel } from './stride'
 import type { Mode } from './pet'
 import type { GestureName } from './gestures'
+import type { MirrorFrame } from './mirror'
 
 export interface Frame {
   mode: Mode
@@ -39,6 +40,8 @@ export interface Bridge {
   openChat(): void
   onSay(cb: (say: Say) => void): void
   onGesture(cb: (name: GestureName) => void): void
+  /** camera se copy karne wali pose; null = band */
+  onMirror(cb: (m: MirrorFrame | null) => void): void
   hasKey(): Promise<boolean>
   saveKey(key: string): Promise<Result>
   chat(message: string): Promise<Result>

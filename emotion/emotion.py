@@ -1,6 +1,7 @@
 """Camera se chehre ka expression pehchanna (OpenCV).
 
-Har reading stdout par ek JSON line hai. Koi frame na disk par jaata hai na internet par.
+Har reading stdout par ek JSON line hai.
+stdin par "mirror on" likho to haath aur chehre ki jagah bhi bhejta hai. Koi frame na disk par jaata hai na internet par.
 Parent app stdin band kare to camera chhod kar band ho jaata hai.
 
     python emotion.py                  # camera
@@ -8,6 +9,7 @@ Parent app stdin band kare to camera chhod kar band ho jaata hai.
 """
 import argparse
 import json
+import math
 import sys
 import threading
 import time
@@ -45,12 +47,16 @@ class Recognizer:
 
     def read(self, frame):
         """Sabse bade chehre ka (label, score), ya None."""
+        face = self.find(frame)
+        return None if face is None else self.classify(frame, face)
+
+    def find(self, frame):
         height, width = frame.shape[:2]
         self.detector.setInputSize((width, height))
         _, faces = self.detector.detect(frame)
-        if faces is None:
-            return None
-        face = max(faces, key=lambda f: f[2] * f[3])
+        return None if faces is None else max(faces, key=lambda f: f[2] * f[3])
+
+    def classify(self, frame, face):
         points = face[4:14].reshape(5, 2).astype(np.float32)
         matrix, _ = cv2.estimateAffinePartial2D(points, TEMPLATE, method=cv2.LMEDS)
         if matrix is None:
@@ -63,6 +69,43 @@ class Recognizer:
         odds /= odds.sum()
         best = int(odds.argmax())
         return LABELS[best], round(float(odds[best]), 3)
+
+
+class Hands:
+    """Do haathon tak ke 21 points (OpenCV Zoo ke MediaPipe models)."""
+
+    def __init__(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "zoo"))
+        from mp_handpose import MPHandPose
+        from mp_palmdet import MPPalmDet
+        self.palms = MPPalmDet(str(MODELS / "palm_detection_mediapipe_2023feb.onnx"), scoreThreshold=0.35)
+        self.pose = MPHandPose(str(MODELS / "handpose_estimation_mediapipe_2023feb.onnx"), confThreshold=0.7)
+
+    def read(self, frame):
+        """Har haath: 21 [x, y], dono frame ki chaudai se bhaag diye hue."""
+        width = frame.shape[1]
+        palms = self.palms.infer(frame)
+        hands = []
+        for palm in sorted(palms, key=lambda p: -p[-1])[:3]:
+            if len(hands) == 2:
+                break
+            found = self.pose.infer(frame, palm)
+            if found is not None:
+                points = found[4:67].reshape(21, 3)[:, :2] / width
+                hands.append([[round(float(x), 4), round(float(y), 4)] for x, y in points])
+        return hands
+
+
+def body(frame, face, hands):
+    """Chehra kahan hai, kitna jhuka hai, aur haath."""
+    width = frame.shape[1]
+    data = {"hands": hands.read(frame), "face": None}
+    if face is not None:
+        x, y, w, h = (float(v) for v in face[:4])
+        roll = math.atan2(float(face[7] - face[5]), float(face[6] - face[4]))
+        data["face"] = {"x": round((x + w / 2) / width, 4), "y": round((y + h / 2) / width, 4),
+                        "w": round(w / width, 4), "roll": round(roll, 3)}
+    return data
 
 
 def say(text):
@@ -118,6 +161,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--image")
     parser.add_argument("--camera", type=int, default=0)
+    parser.add_argument("--hands", action="store_true", help="--image ke saath haath bhi dikhao")
     args = parser.parse_args()
     cv2.setNumThreads(2)  # baaki cores app ke liye
     recognizer = Recognizer()
@@ -127,11 +171,23 @@ def main():
         if frame is None:
             emit(type="error", message="Photo nahi khuli")
             return 1
+        if args.hands:
+            emit(type="body", **body(frame, recognizer.find(frame), Hands()))
         report(recognizer.read(frame))
         return 0
 
     stop = threading.Event()
-    threading.Thread(target=lambda: (sys.stdin.read(), stop.set()), daemon=True).start()
+    mirror = threading.Event()
+
+    def listen():
+        for line in sys.stdin:
+            if line.strip() == "mirror on":
+                mirror.set()
+            elif line.strip() == "mirror off":
+                mirror.clear()
+        stop.set()
+
+    threading.Thread(target=listen, daemon=True).start()
     camera, problem = open_camera(args.camera)
     if camera is None:
         emit(type="error", message=problem)
@@ -139,6 +195,8 @@ def main():
     emit(type="ready")
     failures = 0
     last = 0.0
+    last_body = 0.0
+    hands = None
     try:
         while not stop.is_set():
             ok, frame = camera.read()  # lagataar padho, warna purane frame milte hain
@@ -150,13 +208,26 @@ def main():
                 time.sleep(0.1)
                 continue
             failures = 0
-            if time.monotonic() - last >= 0.35:
-                last = time.monotonic()
+            now = time.monotonic()
+            mood_due = now - last >= 0.35
+            body_due = mirror.is_set() and now - last_body >= 0.09
+            if mood_due or body_due:
                 # badi tasveer ko yahin chhota karo; camera ki setting ko mat chhedo
                 if frame.shape[1] > 640:
                     frame = cv2.resize(frame, None, fx=640 / frame.shape[1], fy=640 / frame.shape[1])
-                report(recognizer.read(frame))
-            time.sleep(0.03)
+                face = recognizer.find(frame)
+                if body_due:
+                    last_body = now
+                    try:
+                        hands = hands or Hands()
+                        emit(type="body", **body(frame, face, hands))
+                    except Exception as error:  # mirror fail ho to mood chalta rahe
+                        say(f"Mirror band: {error}")
+                        mirror.clear()
+                if mood_due:
+                    last = now
+                    report(None if face is None else recognizer.classify(frame, face))
+            time.sleep(0.02)
     finally:
         camera.release()
     return 0
