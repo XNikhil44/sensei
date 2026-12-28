@@ -65,28 +65,41 @@ class Recognizer:
         return LABELS[best], round(float(odds[best]), 3)
 
 
-def open_camera(index):
-    """Camera kholo aur pakka karo ki sach mein tasveer aa rahi hai."""
+def say(text):
+    """Jaanch ki baatein stderr par (terminal mein dikhti hain)."""
+    print(text, file=sys.stderr, flush=True)
+
+
+def open_camera(first=0):
+    """Har camera aur har tareeka try karo jab tak sach mein tasveer na aaye."""
     apis = [("DirectShow", cv2.CAP_DSHOW), ("Media Foundation", cv2.CAP_MSMF)] if sys.platform == "win32" \
         else [("default", cv2.CAP_ANY)]
     opened = False
-    for name, api in apis:
-        print(f"Camera {index} khol rahi hoon ({name})", file=sys.stderr, flush=True)
-        camera = cv2.VideoCapture(index, api)
-        if not camera.isOpened():
+    # kabhi kabhi 0 number par virtual ya band camera hota hai
+    for index in [first] + [i for i in range(4) if i != first]:
+        for name, api in apis:
+            camera = cv2.VideoCapture(index, api)
+            if not camera.isOpened():
+                camera.release()
+                say(f"Camera {index} ({name}): nahi khula")
+                continue
+            opened = True
+            frames, brightest = 0, 0.0
+            # kuch webcam shuru mein kai second kaale frame dete hain
+            until = time.monotonic() + 5
+            while time.monotonic() < until:
+                ok, frame = camera.read()
+                if ok:
+                    frames += 1
+                    brightest = max(brightest, float(frame.mean()))
+                    if brightest > 8:
+                        say(f"Camera {index} ({name}): chal gaya, {frame.shape[1]}x{frame.shape[0]}")
+                        return camera, None
+                time.sleep(0.05)
             camera.release()
-            continue
-        opened = True
-        # pehle kuch frame aksar kaale hote hain, 3 second tak dekho
-        until = time.monotonic() + 3
-        while time.monotonic() < until:
-            ok, frame = camera.read()
-            if ok and frame.mean() > 8:
-                return camera, None
-            time.sleep(0.05)
-        camera.release()
+            say(f"Camera {index} ({name}): {frames} frame, roshni {brightest:.1f}/255")
     if opened:
-        return None, "Camera se kaali tasveer aa rahi hai. Lens ka shutter, camera privacy key ya Lenovo Vantage check karo."
+        return None, "Camera se sirf kaali tasveer mili. Windows Camera app aur baaki video apps band karke dobara try karo."
     return None, "Camera nahi khula. Windows Settings > Privacy > Camera mein desktop apps ko ijazat do, aur Zoom jaisi apps band karo."
 
 

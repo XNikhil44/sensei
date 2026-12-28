@@ -14,7 +14,7 @@ function pythons(): [string, string[]][] {
 
 export function watchFace(
   script: string, onReading: (r: Reading) => void, onStop: (error: string) => void,
-  onReady: () => void = () => {}, patience = 30_000
+  onReady: () => void = () => {}, patience = 60_000
 ): Watcher {
   let child: ChildProcess | null = null
   let stopped = false
